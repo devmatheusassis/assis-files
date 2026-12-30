@@ -25,14 +25,24 @@ const ok = (c, t) => { if (!c) throw Error('Falhou: ' + t); n++ };
     p = await abrir({viewport: {width: 1320, height: 820}});
     await p.click('text=Mostrar na barra lateral');
     await p.waitForSelector('#toast.on'); await p.waitForSelector('#toast:not(.on)', {state: 'attached'});
-    ok(await p.isVisible('.roots >> text=Configuração'), 'início');
+    ok(await p.isVisible('.roots >> text=homeassistant'), 'início');
     await foto(p, 'pc-inicio');
-    await p.click('.roots >> text=Configuração');
+    await p.click('.roots >> text=homeassistant');
     await p.waitForSelector('.row >> text=configuration.yaml');
     ok(!await p.isVisible('.row >> text=.storage'), 'ocultos escondidos');
     await p.click('.row >> text=themes'); await p.waitForSelector('.row >> text=grafite.yaml'); await p.goBack();
     await p.waitForSelector('.row >> text=secrets.yaml');
     await foto(p, 'pc-lista');
+    // barra de endereço
+    ok((await p.locator('#browse .addr .crumbs').innerText()).trim() == 'homeassistant', 'nome real da pasta');
+    await p.click('.addr [data-sub=homeassistant]'); await p.click('.pop >> text=www'); await p.waitForSelector('.row >> text=foto.png');
+    await p.click('.bar [data-a=up]'); await p.waitForSelector('.row >> text=secrets.yaml'); await p.click('.bar [data-a=back]'); await p.waitForSelector('.row >> text=foto.png');
+    await p.click('.bar [data-a=forward]'); await p.waitForSelector('.row >> text=secrets.yaml'); ok(await p.isDisabled('.bar [data-a=forward]'), 'voltar e avançar');
+    await p.click('[data-edit]'); await p.fill('.addr input', '/homeassistant/cust'); await p.waitForSelector('.sug >> text=custom_components'); await foto(p, 'pc-endereco');
+    await p.keyboard.press('Tab'); await p.waitForSelector('.sug >> text=exemplo'); await p.keyboard.press('ArrowDown'); await p.keyboard.press('Enter'); await p.waitForSelector('.row >> text=manifest.json'); ok(true, 'sugestões do caminho');
+    await p.keyboard.press('Control+l'); await p.fill('.addr input', '/nada/aqui'); await p.keyboard.press('Enter'); await p.waitForSelector('#toast.bad >> text=Não encontrei'); await p.keyboard.press('Escape'); await p.waitForSelector('.addr:not(.on)');
+    await p.click('[data-edit]'); await p.fill('.addr input', 'config\\WWW'); await p.keyboard.press('Enter'); await p.waitForSelector('.row >> text=foto.png'); ok(true, 'caminho colado do Windows');
+    await p.click('.bar [data-a=up]'); await p.click('.bar [data-a=up]'); await p.waitForSelector('.roots >> text=ssl'); ok(await p.isDisabled('.bar [data-a=up]'), 'subir até o início'); await p.click('.roots >> text=homeassistant'); await p.waitForSelector('.row >> text=secrets.yaml');
     await p.click('.row >> text=configuration.yaml');
     await p.waitForSelector('.cm-content >> text=default_config');
     ok(await p.isVisible('.wb >> text=Essencial'), 'aviso do tipo de arquivo');
@@ -92,7 +102,7 @@ const ok = (c, t) => { if (!c) throw Error('Falhou: ' + t); n++ };
     await p.hover('.row:has-text("leia (2).md")'); await p.click('.row:has-text("leia (2).md") .ck'); await p.keyboard.press('Control+x'); await p.click('.row >> text=projetos'); await p.click('.go >> nth=0', {trial: true}).catch(() => {});
     ok(ler('share/leia (2).md').startsWith('#'), 'duplicado');
     await p.click('text=Colar aqui'); await p.waitForSelector('.row >> text=leia (2).md'); ok(fs.existsSync(disco('share/projetos/leia (2).md')) && !fs.existsSync(disco('share/leia (2).md')), 'mover');
-    await p.click('.crumbs >> text=Compartilhada'); await p.waitForSelector('.row >> text=projetos'); await p.hover('.row:has-text("projetos")'); await p.click('.row:has-text("projetos") .ck'); await p.keyboard.press('Delete');
+    await p.click('.crumbs >> text=share'); await p.waitForSelector('.row >> text=projetos'); await p.hover('.row:has-text("projetos")'); await p.click('.row:has-text("projetos") .ck'); await p.keyboard.press('Delete');
     await p.waitForSelector('text=Excluir a pasta?'); await foto(p, 'pc-excluir'); await p.click('footer >> text=Excluir'); await p.waitForSelector('#toast >> text=Excluído'); ok(!fs.existsSync(disco('share/projetos')), 'excluir');
     await p.click('.n-trash'); await p.click('text=Recuperar'); await p.waitForSelector('#toast >> text=Recuperado'); ok(fs.existsSync(disco('share/projetos/leia (2).md')), 'recuperar');
     // enviar, repetido, baixar
@@ -113,7 +123,10 @@ const ok = (c, t) => { if (!c) throw Error('Falhou: ' + t); n++ };
     // Drive
     await p.click('.n-drive'); await p.click('button >> text="Ligar"'); await p.waitForSelector('.item >> text=Home Assistant'); await foto(p, 'pc-drive');
     await p.click('.n-files'); await p.click('.tab.dir'); await p.click('#tree .tr[data-p=share]'); await p.click('.row:has-text("leia.md")', {button: 'right'}); await p.click('.pop >> text=Enviar ao Google Drive'); await p.waitForSelector('#toast >> text=Enviado para');
-    await p.click('.n-drive'); await p.click('.item >> text=Assis Files'); await p.click('.item >> text=leia.md'); await p.click('text=Trazer para o Home Assistant'); await p.click('.pd [data-p=""]'); await p.click('.pd >> text=Mídia'); await p.click('text=Trazer para cá'); await p.waitForSelector('#toast >> text=Salvo em'); ok(fs.existsSync(disco('media/leia.md')), 'trazer do Drive');
+    await p.click('.n-drive'); await p.click('.item >> text=Assis Files'); await p.click('.item >> text=leia.md'); await p.click('text=Trazer para o Home Assistant'); await p.click('.pd [data-p=""]'); await p.click('.pd >> text=media'); await p.click('text=Trazer para cá'); await p.waitForSelector('#toast >> text=Salvo em'); ok(fs.existsSync(disco('media/leia.md')), 'trazer do Drive');
+    // tamanhos
+    await p.click('.n-settings'); const alt = () => p.evaluate(() => document.querySelector('#nav .on').offsetHeight), a0 = await alt(), letra = () => p.evaluate(() => parseFloat(getComputedStyle(document.body).fontSize)), l0 = await letra(); await p.click('[data-i="ui -1"]'); await p.click('[data-i="ui -1"]'); ok(await alt() < a0, 'tela toda menor');
+    const l1 = await letra(); await p.click('[data-i="text 1"]'); ok(await letra() > l1, 'letras maiores'); await p.click('[data-a=dense]'); await p.reload(); await p.waitForSelector('.n-settings'); ok(await alt() < a0 && !await p.evaluate(() => document.body.classList.contains('compact')), 'tamanho guardado'); await p.click('.n-settings'); await p.click('text=Restaurar'); ok(await alt() == a0 && await letra() == l0, 'tamanho padrão');
     // ajustes
     await p.click('.n-settings'); await p.waitForSelector('[data-a=side_][aria-checked=true]'); await p.click('.themes >> text=Claro'); await foto(p, 'pc-ajustes'); await p.click('[data-a=log]'); await p.waitForSelector('.sheet .item'); await p.keyboard.press('Escape');
     await p.click('.n-files'); await foto(p, 'pc-claro'); await p.click('.n-settings'); await p.click('.themes >> text=Grafite');
@@ -124,7 +137,7 @@ const ok = (c, t) => { if (!c) throw Error('Falhou: ' + t); n++ };
     p = await abrir({...devices['Pixel 7']});
     await p.tap('text=Cancelar'); await p.waitForSelector('.roots'); await p.waitForTimeout(300); await foto(p, 'cel-inicio');
     ok((await p.locator('#nav button:visible').count()) == 5, 'navegação embaixo');
-    await p.tap('.roots >> text=Configuração'); await p.waitForSelector('.row >> text=secrets.yaml'); await foto(p, 'cel-lista');
+    await p.tap('.roots >> text=homeassistant'); await p.waitForSelector('.row >> text=secrets.yaml'); await foto(p, 'cel-lista'); ok(await p.isVisible('#browse .addr >> text=homeassistant'), 'endereço no celular');
     await p.tap('.bar [data-a=tree]'); await p.waitForTimeout(300); await foto(p, 'cel-arvore'); await p.tap('#tree .tr[data-p="homeassistant/automations.yaml"]'); await p.waitForSelector('.cm-line >> text=varanda');
     ok(!await p.evaluate(() => document.body.classList.contains('drawer')), 'gaveta fecha');
     await p.tap('.cm-content'); await p.waitForTimeout(150); ok(!await p.isVisible('#nav') && await p.isVisible('.keys'), 'digitando, some a navegação e ficam as teclas'); await p.tap('.keys >> text=#'); await foto(p, 'cel-editor');
@@ -135,6 +148,11 @@ const ok = (c, t) => { if (!c) throw Error('Falhou: ' + t); n++ };
     await p.locator('.row:has-text("scenes.yaml")').scrollIntoViewIfNeeded(); await p.locator('.row:has-text("scenes.yaml") .go').dispatchEvent('pointerdown', {pointerType: 'touch', clientX: 100, clientY: 300}); await p.waitForTimeout(550); ok(await p.locator('.bar.sel b').textContent() == '1 selecionado', 'toque longo'); await foto(p, 'cel-selecao');
     await p.locator('.row:has-text("scenes.yaml") .go').dispatchEvent('click'); await p.tap('.bar [data-a=none]'); await p.tap('.bar [data-a=new]'); await foto(p, 'cel-novo'); await p.tap('.sheet [data-x]');
     for (const x of ['search', 'git', 'drive', 'settings']) { await p.tap('.n-' + x); await p.waitForTimeout(500); await foto(p, 'cel-' + x); ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector('#v-page').scrollWidth <= innerWidth), 'largura em ' + x) }
+    for (const [ui, text] of [[70, 80], [130, 140]]) {
+      await p.evaluate(v => { localStorage.af_ui = v[0]; localStorage.af_text = v[1]; localStorage.af_dir = '"homeassistant/custom_components/exemplo"' }, [ui, text]); await p.reload(); await p.waitForSelector('.row >> text=manifest.json'); await foto(p, 'cel-' + ui);
+      ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.bar .ib, .bar .new')].every(b => !b.offsetParent || b.getBoundingClientRect().right <= innerWidth)), 'cabe na tela em ' + ui + '%');
+      await p.tap('.n-settings'); await p.waitForTimeout(300); ok(await p.evaluate(() => document.querySelector('#v-page').scrollWidth <= innerWidth), 'ajustes cabem em ' + ui + '%');
+    }
     }
     ok(!erros.length, 'erros na página: ' + erros.join(' | '));
     console.log(n + ' verificações de tela passaram');

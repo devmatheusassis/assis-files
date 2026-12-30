@@ -5,9 +5,12 @@ Gerenciador de arquivos e editor para o Home Assistant.
 ## Começar
 1. Inicie o app e abra.
 2. Aceite **Mostrar na barra lateral**, ou ligue depois em **Ajustes**.
-3. Em **Arquivos**, abra **Configuração**: são os arquivos do Home Assistant.
+3. Em **Arquivos**, abra **homeassistant**: é a pasta de configuração do Home Assistant.
 
 ## Arquivos
+- **Barra de endereço:** toque em uma pasta do caminho para abrir, ou na seta ao lado para ver as subpastas. Toque no lápis para digitar ou colar um caminho, como `/homeassistant/www`.
+- **Voltar, avançar e subir:** setas ao lado do caminho.
+- **Tamanho de tudo:** em **Ajustes**, mude a tela toda, só as letras, a letra do editor ou a altura da lista. Vale por aparelho.
 - **Selecionar vários:** no celular, segure um item. No computador, use a caixa ao lado do nome, `Ctrl` ou `Shift`.
 - **Copiar ou mover:** escolha a opção, abra a pasta de destino e toque em **Colar aqui**.
 - **Enviar:** botão **Novo**, ou arraste do computador para a lista.
@@ -28,6 +31,8 @@ Gerenciador de arquivos e editor para o Home Assistant.
 | `Ctrl+F` | Localizar e substituir no arquivo |
 | `Ctrl+P` | Procurar um arquivo pelo nome |
 | `Ctrl+Shift+F` | Procurar texto nos arquivos |
+| `Ctrl+L` | Digitar um caminho |
+| `Alt+↑` | Subir uma pasta |
 | `F2`, `Delete` | Renomear ou excluir o item selecionado |
 
 ## Histórico e controle de versão

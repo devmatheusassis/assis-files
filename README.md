@@ -7,7 +7,7 @@
 > *Assis Files is a file manager and text editor app for Home Assistant, with automatic backups, version history and Git. The interface and docs are in Brazilian Portuguese only.*
 
 ## O que ele faz
-- **Organiza:** árvore de pastas, criar, renomear, copiar, mover, duplicar, compactar e extrair.
+- **Organiza:** árvore de pastas, barra de endereço, criar, renomear, copiar, mover, duplicar, compactar e extrair.
 - **Edita:** cores por linguagem, várias abas, localizar e substituir, e sugestões com as entidades da sua casa.
 - **Protege:** guarda a versão anterior antes de salvar, aponta erros de YAML, JSON e Python e avisa se outra pessoa mudou o arquivo.
 - **Avisa** quando o arquivo pede cuidado: senhas, chaves, bancos de dados e dados internos do Home Assistant.

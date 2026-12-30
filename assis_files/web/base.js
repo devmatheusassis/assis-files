@@ -4,6 +4,15 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0)
 const local = {get: (k, d) => { try { return JSON.parse(localStorage.getItem('af_' + k)) ?? d } catch { return d } }, set: (k, v) => { try { v == null ? localStorage.removeItem('af_' + k) : localStorage.setItem('af_' + k, JSON.stringify(v)) } catch {} }};
 const narrow = matchMedia('(max-width:860px)'), coarse = matchMedia('(pointer:coarse)');
 
+// tamanhos: valem só neste aparelho
+const LOOK = {ui: [70, 130, () => narrow.matches ? 90 : 85], text: [80, 140, () => 100]};
+const look = k => local.get(k, LOOK[k][2]()), dense = () => local.get('dense', true);
+function applyLook() {
+  const r = document.documentElement.style;
+  r.setProperty('--z', look('ui') / 100); r.setProperty('--t', look('text') / 100);
+  document.body.classList.toggle('compact', dense());
+}
+
 const P = {
   folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>', file: '<path d="M13 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9zM13 3v6h6"/>',
   config: '<path d="M13 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9zM13 3v6h6M8.5 13h1M12 13h3.5M8.5 17h1M12 17h3.5"/>', codigo: '<path d="m8 7-5 5 5 5M16 7l5 5-5 5M13.5 5l-3 14"/>',
@@ -20,10 +29,11 @@ const P = {
   tree: '<path d="M4 4v13a2 2 0 0 0 2 2h4M4 9h6"/><rect x="10" y="6" width="10" height="6" rx="1.5"/><rect x="10" y="16" width="10" height="6" rx="1.5"/>', eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>', sort: '<path d="M7 5v14M4 16l3 3 3-3M13 7h8M13 12h6M13 17h4"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', home: '<path d="M3 11 12 4l9 7M6 9.5V20h12V9.5"/>', right: '<path d="m9 6 6 6-6 6"/>', left: '<path d="m15 6-6 6 6 6"/>', uparrow: '<path d="m6 15 6-6 6 6"/>', downarrow: '<path d="m6 9 6 6 6-6"/>', sync: '<path d="M20 11a8 8 0 0 0-14-4L3 10M3 4v6h6M4 13a8 8 0 0 0 14 4l3-3M21 20v-6h-6"/>',
   wrap: '<path d="M4 6h16M4 12h13a3 3 0 0 1 0 6h-4M15 16l-2.5 2L15 20.5M4 18h4"/>', indent: '<path d="M4 5h16M11 12h9M4 19h16M4 9l3 3-3 3"/>', outdent: '<path d="M4 5h16M11 12h9M4 19h16M7 9l-3 3 3 3"/>', diff: '<path d="M8 4v8M4 8h8M12 20h8M20 4 4 20"/>', select: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8 12 3 3 5-6"/>',
+  back: '<path d="M20 12H4M11 5l-7 7 7 7"/>', forward: '<path d="M4 12h16M13 5l7 7-7 7"/>', upto: '<path d="M12 20V4M5 11l7-7 7 7"/>',
   sidebar: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16"/>', link: '<path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/>',
 };
 P.texto = P.config; P.arquivo = P.file; P.pasta = P.folder;
-const ic = (n, s = 20) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n] || P.file}</svg>`;
+const ic = (n, s = 20) => `<svg style="width:${s / 16}rem;height:${s / 16}rem" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n] || P.file}</svg>`;
 
 // ---------- formatos ----------
 const size = n => n < 1000 ? n + ' B' : n < 1e6 ? (n / 1e3).toFixed(n < 1e4 ? 1 : 0).replace('.', ',') + ' KB' : n < 1e9 ? (n / 1e6).toFixed(n < 1e7 ? 1 : 0).replace('.', ',') + ' MB' : (n / 1e9).toFixed(1).replace('.', ',') + ' GB';

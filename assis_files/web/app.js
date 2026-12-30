@@ -17,11 +17,12 @@ $('#nav').onclick = e => {
   go({page: p});
 };
 
+const nav = {at: history.state?.i || 0, top: history.state?.i || 0};  // posição no histórico, para os botões voltar e avançar
 /** Muda de tela: {dir}, {file, at} ou {page}. Fica no histórico do navegador, para o botão voltar funcionar. */
 async function go(o, quiet) {
   const st = {dir: o.dir ?? (o.file ? S.dir || dirOf(o.file) : S.dir), file: o.file || (o.page ? S.tab : null), page: o.page || null};
   const now = history.state;
-  if (!quiet && now && (now.dir != st.dir || now.file != st.file || now.page != st.page)) history.pushState(st, ''); else history.replaceState(st, '');
+  if (!quiet && now && (now.dir != st.dir || now.file != st.file || now.page != st.page)) { nav.top = ++nav.at; history.pushState({...st, i: nav.at}, '') } else history.replaceState({...st, i: nav.at}, '');
   await show(st, o);
 }
 async function show(st, o = {}) {
@@ -46,7 +47,8 @@ async function show(st, o = {}) {
 }
 addEventListener('popstate', e => {
   const l = $('#layer').lastElementChild;
-  if (l?.close) { history.pushState({dir: S.dir, file: S.tab, page: S.page}, ''); return l.close() }
+  if (l?.close) { nav.top = nav.at; history.pushState({dir: S.dir, file: S.tab, page: S.page, i: nav.at}, ''); return l.close() }
+  nav.at = e.state?.i || 0;
   if (e.state) show(e.state.file && !S.tabs.some(t => t.path == e.state.file) ? {...e.state, file: null} : e.state);
 });
 
@@ -56,6 +58,8 @@ addEventListener('keydown', e => {
   if (mod && k == 's') { if (!e.defaultPrevented && S.tab && !S.page) save(tab()); return e.preventDefault() }
   if (mod && k == 'p') { e.preventDefault(); Q.content = false; return go({page: 'search'}) }
   if (mod && e.shiftKey && k == 'f') { e.preventDefault(); Q.content = true; return go({page: 'search'}) }
+  if (mod && k == 'l') { const a = $$('.addr:not(.on)').find(x => x.offsetParent); if (a) { e.preventDefault(); typePath(a) } return }
+  if (e.altKey && e.key == 'ArrowUp' && !typing && !S.page && (S.tab || S.dir)) { e.preventDefault(); return go({dir: S.tab ? dirOf(S.tab) : dirOf(S.dir)}) }
   if (typing || S.page || S.tab || !S.dir) return;
   const l = chosen();
   if (mod && k == 'a') { e.preventDefault(); actions.all() }
@@ -72,7 +76,7 @@ addEventListener('keydown', e => {
 addEventListener('beforeunload', e => { if (S.tabs.some(t => t.dirty)) e.preventDefault() });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && S.tab && !S.page && tab()) stale(tab()) });
 matchMedia('(prefers-color-scheme:light)').addEventListener('change', theme);
-narrow.addEventListener('change', () => { drawNav(); drawTree(); if (!S.page && !S.tab) drawBrowse() });
+narrow.addEventListener('change', () => { applyLook(); drawNav(); drawTree(); if (!S.page && !S.tab) drawBrowse() });
 const touch = () => document.body.classList.toggle('touch', coarse.matches);
 coarse.addEventListener('change', touch);
 // no celular, o teclado aberto esconde a navegação para sobrar espaço
@@ -85,7 +89,7 @@ let tall = innerHeight;
 addEventListener('resize', () => { const d = innerHeight - tall; if (Math.abs(d) > 120) document.body.classList.toggle('typing', d < 0 && writing(document.activeElement)); tall = innerHeight });
 
 (async () => {
-  touch(); applyFont();
+  touch(); applyLook(); applyFont();
   try {
     const d = await api('state');
     Object.assign(S, {settings: d.settings, favs: d.favs, roots: d.roots, version: d.version, hasDrive: d.drive, packs: d.packs, chunk: d.chunk});

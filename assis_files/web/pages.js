@@ -13,7 +13,7 @@ function pSearch(o) {
   const scopes = [...new Set([Q.path, ...(S.dir ? [S.dir] : []), ...S.roots.map(r => r.path)])];
   page(`<div class="top"><h1>Buscar</h1></div><form class="sf"><input type="search" placeholder="${Q.content ? 'Texto dentro dos arquivos' : 'Nome, ou *.yaml'}" aria-label="Procurar" value="${esc(Q.q)}" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search"><button class="b pri">${ic('search', 18)}<span>Buscar</span></button></form>
     <div class="seg"><button data-a="c" class="${Q.content ? 'on' : ''}">No conteúdo</button><button data-a="n" class="${Q.content ? '' : 'on'}">No nome</button></div>
-    <div class="sc"><label>Em <select aria-label="Pasta">${scopes.map(p => `<option value="${esc(p)}" ${p == Q.path ? 'selected' : ''}>${esc(p.includes('/') ? disk(p) : rootName(p))}</option>`).join('')}</select></label><button class="chip${Q.case ? ' on' : ''}" data-a="case" aria-pressed="${Q.case}">Diferenciar maiúsculas</button></div><div id="res"></div>`);
+    <div class="sc"><label>Em <select aria-label="Pasta">${scopes.map(p => `<option value="${esc(p)}" ${p == Q.path ? 'selected' : ''}>${esc(disk(p))}</option>`).join('')}</select></label><button class="chip${Q.case ? ' on' : ''}" data-a="case" aria-pressed="${Q.case}">Diferenciar maiúsculas</button></div><div id="res"></div>`);
   const inp = $('input', V);
   if (!coarse.matches) inp.focus();
   $('form', V).onsubmit = e => { e.preventDefault(); Q.q = inp.value; inp.blur(); search() };
@@ -132,9 +132,9 @@ function pickDir(title, start, yes) {
     let dir = start, v = null;
     const s = sheet(title, '<div class="pd"></div>', `<button class="b grow" data-n>Cancelar</button><button class="b pri grow" data-y>${esc(yes)}</button>`, {onclose: () => res(v)});
     const draw = async () => {
-      const l = dir ? sorted(visible(await load(dir).catch(() => []))).filter(i => i.dir) : S.roots.map(r => ({name: r.path, title: r.name}));
+      const l = dir ? sorted(visible(await load(dir).catch(() => []))).filter(i => i.dir) : S.roots.map(r => ({name: r.path}));
       const parts = dir ? dir.split('/') : [];
-      $('.pd', s).innerHTML = `<div class="crumbs"><button data-p="">${ic('home', 18)}</button>${parts.map((n, i) => `<i>${ic('right', 13)}</i><button data-p="${esc(parts.slice(0, i + 1).join('/'))}">${esc(i ? n : rootName(n))}</button>`).join('')}</div><div class="list">${l.map(i => `<button class="item" data-p="${esc(dir ? dir + '/' + i.name : i.name)}"><span class="fi c-pasta">${ic('folder', 20)}</span><span class="tx"><b>${esc(i.title || i.name)}</b></span></button>`).join('') || '<p class="note">Sem pastas aqui dentro.</p>'}</div>`;
+      $('.pd', s).innerHTML = `<div class="crumbs"><button data-p="">${ic('home', 18)}</button>${parts.map((n, i) => `<i>${ic('right', 13)}</i><button data-p="${esc(parts.slice(0, i + 1).join('/'))}">${esc(n)}</button>`).join('')}</div><div class="list">${l.map(i => `<button class="item" data-p="${esc(dir ? dir + '/' + i.name : i.name)}"><span class="fi c-pasta">${ic('folder', 20)}</span><span class="tx"><b>${esc(i.name)}</b></span></button>`).join('') || '<p class="note">Sem pastas aqui dentro.</p>'}</div>`;
       $('[data-y]', s).disabled = !dir;
       $$('[data-p]', s).forEach(b => b.onclick = () => { dir = b.dataset.p; draw() });
     };
@@ -171,6 +171,7 @@ async function pTrash() {
 
 // ---------- ajustes ----------
 let SYS = null;
+const step = (k, t, s, v) => set(t, s, `<button class="ib" data-a="step" data-i="${k} -1" aria-label="${t}: diminuir">−</button><b class="val">${v}</b><button class="ib" data-a="step" data-i="${k} 1" aria-label="${t}: aumentar">+</button>`);
 async function pSettings() {
   const s = S.settings, sel = (k, l, o) => `<select data-k="${k}" aria-label="${esc(l)}">${o.map(([v, t]) => `<option value="${v}" ${s[k] == v ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
   page(`<div class="top"><h1>Ajustes</h1></div>
@@ -178,7 +179,8 @@ async function pSettings() {
     <h2 class="sec">Ao salvar</h2><div>${set('Backup antes de salvar', 'Guarda a versão anterior no histórico do arquivo', sw('backup', s.backup, 'Backup antes de salvar'))}${set('Também copiar para a mesma pasta', 'Cria um arquivo .bak com data ao lado do original', sw('side', s.side, 'Cópia na mesma pasta'))}${set('Conferir mudanças antes', 'Mostra o que mudou e pede para confirmar', sw('review', s.review, 'Conferir mudanças antes'))}</div>
     <h2 class="sec">Histórico e lixeira</h2><div>${set('Versões por arquivo', '', sel('keep', 'Versões por arquivo', [[10, '10'], [50, '50'], [200, '200']]))}${set('Guardar versões por', '', sel('days', 'Guardar versões por', [[30, '30 dias'], [90, '90 dias'], [365, '1 ano'], [0, 'Sempre']]))}${set('Manter na lixeira por', '', sel('trash_days', 'Manter na lixeira por', [[1, '1 dia'], [7, '7 dias'], [30, '30 dias'], [90, '90 dias']]))}${set('Apagar todo o histórico', 'Não mexe nos arquivos nem no Git', '<button class="b s dan" data-a="clear">Apagar</button>')}</div>
     <h2 class="sec">Aparência</h2><div class="themes">${[['auto', 'Automático'], ['grafite', 'Grafite'], ['preto', 'Preto'], ['floresta', 'Floresta'], ['claro', 'Claro']].map(([k, n]) => `<button data-a="theme" data-i="${k}" data-theme="${k == 'auto' ? autoTheme() : k}" class="${s.theme == k ? 'on' : ''}" aria-pressed="${s.theme == k}"><span class="tok-propertyName">luz</span>: <span class="tok-string">"sala"</span><b>${n}</b></button>`).join('')}</div>
-    <div style="margin-top:8px">${set('Tamanho da letra no editor', 'Só neste aparelho', `<button class="ib" data-a="f-" aria-label="Diminuir">−</button><b>${Math.round(fontSize())}</b><button class="ib" data-a="f+" aria-label="Aumentar">+</button>`)}${set('Quebrar linhas longas', 'Só neste aparelho', sw('wrap', wrapOn(), 'Quebrar linhas longas'))}${set('Mostrar itens ocultos', 'Nomes que começam com ponto', sw('hidden', s.hidden, 'Mostrar itens ocultos'))}</div>
+    <h2 class="sec">Tamanho, só neste aparelho</h2><div>${step('ui', 'Tela toda', 'Letras, botões, ícones e espaços', look('ui') + '%')}${step('text', 'Letras', 'Só os textos da tela', look('text') + '%')}${step('font', 'Letra do editor', '', fontSize() + ' px')}${set('Lista compacta', 'Mais itens na tela', sw('dense', dense(), 'Lista compacta'))}${set('Voltar ao tamanho padrão', '', '<button class="b s" data-a="reset">Restaurar</button>')}</div>
+    <h2 class="sec">Exibição</h2><div>${set('Quebrar linhas longas', 'Só neste aparelho', sw('wrap', wrapOn(), 'Quebrar linhas longas'))}${set('Mostrar itens ocultos', 'Nomes que começam com ponto', sw('hidden', s.hidden, 'Mostrar itens ocultos'))}</div>
     <h2 class="sec">Google Drive</h2><div>${S.hasDrive ? set('Usar o Google Drive', 'Com a conta da integração do Home Assistant', sw('drive', s.drive, 'Usar o Google Drive')) : set('Integração não encontrada', 'Adicione a integração Google Drive no Home Assistant para usar aqui', '<a class="b s" target="_blank" rel="noopener" href="https://my.home-assistant.io/redirect/config_flow_start/?domain=google_drive">Adicionar</a>')}</div>
     <h2 class="sec">Mais</h2><div>${set('Atividade', 'Quem mudou o quê', '<button class="b s" data-a="log">Ver</button>')}${set('Lixeira', '', '<button class="b s" data-a="trash">Abrir</button>')}</div>
     <p class="note ct">Assis Files ${esc(S.version)} · <a target="_blank" rel="noopener" href="https://github.com/devmatheusassis/assis-files">GitHub</a><br>Desenvolvido por <a target="_blank" rel="noopener" href="https://www.linkedin.com/in/matheusdeassis">Matheus Henrique de Assis</a></p>`);
@@ -188,7 +190,9 @@ async function pSettings() {
   act({
     side_: async () => { const r = await attempt(() => api('system', {sidebar: !SYS.sidebar})); if (r) { SYS = r; toast(r.sidebar ? 'Na barra lateral' : 'Fora da barra lateral') } again() }, check: checkHA, backup: () => toggleBackup().then(again), side: flip('side'), review: flip('review'),
     hidden: async () => { await put({hidden: !S.settings.hidden}); drawTree(); drawBrowse() }, drive: flip('drive'), wrap: () => { local.set('wrap', !wrapOn()); S.tabs.forEach(t => t.ed?.wrap(wrapOn())); again() },
-    theme: async (b, i) => { await put({theme: i}); theme() }, 'f-': () => { setFont(-1); again() }, 'f+': () => { setFont(1); again() }, trash: () => go({page: 'trash'}),
+    theme: async (b, i) => { await put({theme: i}); theme() }, 
+    step: (b, i) => { const [k, d] = i.split(' '); if (k == 'font') setFont(+d); else { const [min, max] = LOOK[k]; local.set(k, Math.min(max, Math.max(min, look(k) + 5 * d))); applyLook() } again(); $(`[data-i="${i}"]`, V).focus({preventScroll: true}) },
+    dense: () => { local.set('dense', !dense()); applyLook(); again() }, reset: () => { for (const k of ['ui', 'text', 'font', 'dense']) local.set(k, null); applyLook(); applyFont(); again(); toast('Tamanho padrão') }, trash: () => go({page: 'trash'}),
     clear: async () => { if (await ask('Apagar todo o histórico?', '<p>As versões guardadas de todos os arquivos serão apagadas. Os arquivos ficam como estão.</p>', 'Apagar', true) && await attempt(() => api('versions/clear'))) toast('Histórico apagado') },
     log: async () => { const d = await attempt(() => api('log')); if (d) sheet('Atividade', d.items.length ? `<div class="list">${d.items.map(x => `<div class="item"><span class="tx"><b class="wr">${esc(x.user || 'Alguém')} ${esc(x.act)}</b><small class="wr">${esc(x.path)} · ${when(x.time)}</small></span></div>`).join('')}</div>` : empty('clock', 'Nada por aqui ainda')) },
   });

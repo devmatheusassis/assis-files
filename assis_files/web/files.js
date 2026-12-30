@@ -3,8 +3,7 @@
 const S = {settings: {}, favs: [], roots: [], dir: '', tab: null, tabs: [], page: null, sel: new Set(), clip: null, picking: false, last: null, filter: ''};
 const D = new Map();                               // pasta -> itens já lidos
 const open = new Set(local.get('open', []));       // pastas abertas na árvore
-const rootName = p => S.roots.find(r => r.path == p)?.name || p;
-const label = p => p.includes('/') ? base(p) : rootName(p);
+const label = base;
 const disk = p => '/' + p;
 const pathOf = i => S.dir + '/' + i.name;
 const visible = l => S.settings.hidden ? l : l.filter(i => i.name[0] != '.');
@@ -43,7 +42,7 @@ function drawTree() {
   };
   const t = $('#tree'), y = $('.scroll', t)?.scrollTop;
   t.innerHTML = `<div class="th"><b>Pastas</b><button class="ib" data-a="hidden" aria-pressed="${S.settings.hidden}" title="Mostrar itens ocultos" aria-label="Mostrar itens ocultos">${ic('eye', 18)}</button><button class="ib" data-a="sync" title="Atualizar" aria-label="Atualizar">${ic('sync', 18)}</button><button class="ib m" data-a="close" aria-label="Fechar">${ic('x', 20)}</button></div>
-    <div class="scroll" role="tree"><button class="tr${!cur ? ' on' : ''}" data-p="" data-d style="--d:0"><span class="ar"></span><span class="fi">${ic('home', 17)}</span><span class="nm">Início</span></button>${S.roots.map(r => row(r.path, {name: r.path, title: r.name, dir: true, cat: 'pasta'}, 0)).join('')}</div>`;
+    <div class="scroll" role="tree"><button class="tr${!cur ? ' on' : ''}" data-p="" data-d style="--d:0"><span class="ar"></span><span class="fi">${ic('home', 17)}</span><span class="nm">Início</span></button>${S.roots.map(r => row(r.path, {name: r.path, title: r.path, dir: true, cat: 'pasta'}, 0)).join('')}</div>`;
   $('.scroll', t).scrollTop = y || 0;
 }
 async function expand(p, on = !open.has(p)) {
@@ -84,15 +83,84 @@ async function setHidden(v) { S.settings = await api('settings', {hidden: v}); d
 // ---------- lista ----------
 const PAGE = 400;
 let shown = PAGE, rows = [];
-function crumbs() {
-  const parts = S.dir ? S.dir.split('/') : [];
-  return `<div class="crumbs"><button data-go="" aria-label="Início">${ic('home', 18)}</button>${parts.map((n, i) => { const p = parts.slice(0, i + 1).join('/'); return `<i>${ic('right', 13)}</i><button data-go="${esc(p)}">${esc(i ? n : rootName(n))}</button>` }).join('')}</div>`;
+const bar0 = () => `<button class="ib m" data-a="tree" aria-label="Árvore de pastas">${ic('tree')}</button><button class="ib" data-a="back" title="Voltar" aria-label="Voltar" ${nav.at ? '' : 'disabled'}>${ic('back', 18)}</button><button class="ib fw" data-a="forward" title="Avançar" aria-label="Avançar" ${nav.at < nav.top ? '' : 'disabled'}>${ic('forward', 18)}</button><button class="ib up" data-a="up" title="Subir uma pasta" aria-label="Subir uma pasta" ${S.dir ? '' : 'disabled'}>${ic('upto', 18)}</button>${address(S.dir)}`;
+
+// ---------- barra de endereço ----------
+/** Caminho clicável: cada pasta abre, cada seta lista as pastas de dentro e o espaço livre deixa digitar. */
+function address(p, cls = '') {
+  const dir = p == S.dir && !cls ? p : dirOf(p), parts = dir ? dir.split('/') : [];
+  const arrow = d => `<button class="cv" data-sub="${esc(d)}" aria-label="Pastas em ${esc(disk(d))}">${ic('right', 13)}</button>`;
+  return `<div class="addr ${cls}" data-at="${esc(p)}"><div class="crumbs"><button data-go="" title="Início" aria-label="Início">${ic('home', 16)}</button>${arrow('')}${parts.map((n, i) => { const d = parts.slice(0, i + 1).join('/'); return `<button data-go="${esc(d)}"${i == parts.length - 1 ? ' class="now"' : ''}>${esc(n)}</button>${arrow(d)}` }).join('')}</div><button class="ib ed" data-edit title="Digitar o caminho" aria-label="Digitar o caminho">${ic('edit', 14)}</button></div>`;
 }
+const inside = async p => p ? await load(p) : S.roots.map(r => ({name: r.path, dir: true, cat: 'pasta'}));
+const parts = t => { const l = t.trim().replace(/\\/g, '/').split('/').filter(x => x && x != '.'); if (l[0] == 'config' && !S.roots.some(r => r.path == 'config')) l[0] = 'homeassistant'; return l };
+/** Acha o item de um caminho digitado, sem ligar para maiúsculas. */
+async function locate(text) {
+  let i = {path: '', dir: true};
+  for (const n of parts(text)) {
+    if (!i.dir) throw fault(`${disk(i.path)} é um arquivo, não uma pasta.`);
+    const find = l => l.find(x => x.name == n) || l.find(x => x.name.toLowerCase() == n.toLowerCase());
+    let x = find(await inside(i.path));
+    if (!x && i.path) x = find(await load(i.path, true));
+    if (!x) throw fault(`Não encontrei “${n}” em ${disk(i.path)}`);
+    i = {path: i.path ? i.path + '/' + x.name : x.name, dir: x.dir};
+  }
+  return i;
+}
+function typePath(a) {
+  const at = a.dataset.at, cls = a.classList.contains('ep') ? 'ep' : '';
+  a.classList.add('on');
+  a.innerHTML = `<input type="text" value="${esc(disk(at))}" aria-label="Caminho" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go"><div class="sug" hidden></div>`;
+  const inp = $('input', a), box = $('.sug', a);
+  let l = [], cur = -1, turn = 0, gone = false;
+  const end = () => { if (gone) return; gone = true; if (!a.isConnected) return; a.outerHTML = address(at, cls); B.html = null; if (!S.tab && !S.page) drawBrowse() };
+  const run = async t => {
+    try { const i = await locate(t); end(); go(i.dir ? {dir: i.path} : {file: i.path}) } catch (e) { toast(e.message, true) }
+  };
+  const draw = () => {
+    box.hidden = !l.length;
+    box.innerHTML = l.map((i, n) => `<button tabindex="-1" class="${n == cur ? 'on' : ''}" data-i="${n}"><span class="fi c-${i.cat}">${ic(i.cat, 16)}</span><span class="nm">${esc(i.name)}</span></button>`).join('');
+    $('.on', box)?.scrollIntoView({block: 'nearest'});
+  };
+  const hint = async () => {
+    const me = ++turn, v = inp.value.replace(/\\/g, '/'), k = v.lastIndexOf('/'), up = parts(v.slice(0, k + 1)).join('/'), q = v.slice(k + 1).toLowerCase();
+    const all = await inside(up).catch(() => []);
+    if (me != turn || gone) return;
+    l = sorted(q[0] == '.' ? all : visible(all), ['name', 1]).filter(i => i.name.toLowerCase().startsWith(q)).slice(0, 60).map(i => ({...i, path: (up ? up + '/' : '') + i.name}));
+    cur = -1; draw();
+  };
+  const take = i => { if (!i.dir) return run(i.path); inp.value = disk(i.path) + '/'; hint() };
+  inp.oninput = hint;
+  inp.onkeydown = e => {
+    if (e.key == 'Escape') { e.stopPropagation(); end() }
+    else if (e.key == 'Enter') { e.preventDefault(); run(cur >= 0 ? l[cur].path : inp.value) }
+    else if (e.key == 'Tab' && l.length) { e.preventDefault(); take(l[Math.max(cur, 0)]) }
+    else if ((e.key == 'ArrowDown' || e.key == 'ArrowUp') && l.length) { e.preventDefault(); cur = (cur + (e.key == 'ArrowDown' ? 1 : cur < 0 ? 0 : -1) + l.length) % l.length; draw() }
+  };
+  box.onpointerdown = e => { if (e.pointerType == 'mouse') e.preventDefault() };
+  box.onmousedown = e => e.preventDefault();
+  box.onclick = e => { const b = e.target.closest('[data-i]'); if (b) { take(l[b.dataset.i]); inp.focus() } };
+  inp.onblur = () => setTimeout(() => { if (document.activeElement != inp) end() }, 150);
+  inp.focus(); inp.select();
+}
+document.addEventListener('click', async e => {
+  const a = e.target.closest?.('.addr'), b = e.target.closest?.('button');
+  if (!a || a.classList.contains('on')) return;
+  if (b?.dataset.go !== undefined) return go({dir: b.dataset.go});
+  if (b?.dataset.sub === undefined) return typePath(a);
+  const p = b.dataset.sub, l = await attempt(() => inside(p));
+  if (!l) return;
+  const d = sorted(visible(l), ['name', 1]).filter(i => i.dir);
+  d.length ? menu(d.map(i => ({i: 'folder', t: i.name, on: (S.dir + '/').startsWith((p ? p + '/' : '') + i.name + '/'), go: () => go({dir: (p ? p + '/' : '') + i.name})})), b, disk(p)) : toast('Sem pastas aqui dentro');
+});
+
+// ---------- lista da pasta ----------
 function drawBrowse() {
   const b = $('#browse');
+  if (S.dir == b.dataset.dir && $('.addr.on', b)) return;  // digitando um caminho
   if (!S.dir) return drawHome(b);
   const list = D.get(S.dir);
-  if (!list) { b.html = null; b.innerHTML = `<div class="bar">${crumbs()}</div><div class="empty">Lendo a pasta…</div>`; return }
+  if (!list) { b.html = null; b.innerHTML = `<div class="bar">${bar0()}</div><div class="empty">Lendo a pasta…</div>`; return }
   const hidden = list.length - visible(list).length, [k, d] = sorting(), f = S.filter.toLowerCase();
   rows = sorted(visible(list)).filter(i => !f || i.name.toLowerCase().includes(f));
   const n = S.sel.size, y = $('.rows', b)?.scrollTop || 0, keep = b.dataset.dir == S.dir;
@@ -101,7 +169,7 @@ function drawBrowse() {
   b.className = S.picking || n ? 'picking' : '';
   const bar = n || S.picking ? `<div class="bar sel"><button class="ib" data-a="none" aria-label="Sair da seleção">${ic('x')}</button><b>${n}<span> ${n == 1 ? 'selecionado' : 'selecionados'}</span></b><span class="sp"></span>
       <button class="ib t" data-a="all" title="Selecionar tudo">${ic('select')}<span>Tudo</span></button>${n ? `<button class="ib t" data-a="copy" title="Copiar">${ic('copy')}<span>Copiar</span></button><button class="ib t" data-a="cut" title="Mover">${ic('cut')}<span>Mover</span></button><button class="ib t" data-a="get" title="Baixar">${ic('down')}<span>Baixar</span></button><button class="ib t dan" data-a="del" title="Excluir">${ic('trash')}<span>Excluir</span></button><button class="ib" data-a="more" aria-label="Mais opções">${ic('dots')}</button>` : ''}</div>`
-    : `<div class="bar"><button class="ib m" data-a="tree" aria-label="Árvore de pastas">${ic('tree')}</button>${crumbs()}<label class="flt">${ic('search', 16)}<input type="search" placeholder="Filtrar" aria-label="Filtrar esta pasta" value="${esc(S.filter)}"></label>
+    : `<div class="bar">${bar0()}<label class="flt">${ic('search', 16)}<input type="search" placeholder="Filtrar" aria-label="Filtrar esta pasta" value="${esc(S.filter)}"></label>
       <button class="ib" data-a="sort" title="Ordenar" aria-label="Ordenar">${ic('sort')}</button><button class="ib" data-a="dir" aria-label="Opções da pasta">${ic('dots')}</button><button class="b pri new" data-a="new">${ic('plus', 18)}<span>Novo</span></button></div>`;
   const html = `${bar}
     <div class="rows" tabindex="-1">${rows.length ? `<div class="hd"><button data-s="name">Nome${k == 'name' ? ic(d > 0 ? 'uparrow' : 'downarrow', 13) : ''}</button><button data-s="size">Tamanho${k == 'size' ? ic(d > 0 ? 'uparrow' : 'downarrow', 13) : ''}</button><button data-s="time">Modificado${k == 'time' ? ic(d > 0 ? 'uparrow' : 'downarrow', 13) : ''}</button></div>${rows.slice(0, shown).map(rowHtml).join('')}${rows.length > shown ? `<button class="b more" data-a="page">Mostrar mais ${rows.length - shown}</button>` : ''}`
@@ -110,6 +178,7 @@ function drawBrowse() {
     ${S.clip ? `<div class="paste">${ic(S.clip.move ? 'cut' : 'copy', 18)}<span>${plural(S.clip.paths.length, 'item', 'itens')} para ${S.clip.move ? 'mover' : 'copiar'}</span><button class="b" data-a="noclip">Cancelar</button><button class="b pri" data-a="paste">${ic('paste', 18)}Colar aqui</button></div>` : ''}`;
   if (keep && b.html == html) return;  // nada mudou: redesenhar atrapalharia um toque em andamento
   b.innerHTML = b.html = html;
+  $('.crumbs', b)?.scrollTo(1e6, 0);
   if (keep) $('.rows', b).scrollTop = y;
 }
 function rowHtml(i, n) {
@@ -121,13 +190,11 @@ function rowHtml(i, n) {
 async function drawHome(b) {
   b.className = 'home'; b.dataset.dir = ''; b.html = null;
   const recent = local.get('recent', []).filter(p => !S.favs.includes(p)).slice(0, 6);
-  const card = (p, fav) => `<div class="qk"><button class="go" data-open="${esc(p)}"><span class="fi">${ic(fav ? 'star' : 'clock', 18)}</span><span class="nm"><b>${esc(label(p))}</b><small>${esc(dirOf(p) || p)}</small></span></button>${fav ? `<button class="ib" data-unfav="${esc(p)}" aria-label="Tirar ${esc(label(p))} dos favoritos">${ic('x', 16)}</button>` : ''}</div>`;
-  b.innerHTML = `<div class="rows"><div class="wrap"><div class="top"><img src="icon.svg" width="44" height="44" alt=""><h1>Assis Files</h1><button class="ib m" data-a="tree" aria-label="Árvore de pastas">${ic('tree')}</button></div>
-    <button class="find" data-a="find">${ic('search', 18)}Procurar arquivos ou textos</button>
+  const card = (p, fav) => `<div class="qk"><button class="go" data-open="${esc(p)}"><span class="fi">${ic(fav ? 'star' : 'clock', 18)}</span><span class="nm"><b>${esc(label(p))}</b><small>${esc(disk(dirOf(p)))}</small></span></button>${fav ? `<button class="ib" data-unfav="${esc(p)}" aria-label="Tirar ${esc(label(p))} dos favoritos">${ic('x', 16)}</button>` : ''}</div>`;
+  const line = (go, icon, cat, n, t) => `<div class="row"><button class="go" ${go}><span class="fi ${cat}">${ic(icon, 22)}</span><span class="nm"><b>${esc(n)}</b><small>${esc(t)}</small></span></button></div>`;
+  b.innerHTML = `<div class="bar">${bar0()}</div><div class="rows in"><div class="roots">${S.roots.map(r => line(`data-go="${r.path}"`, 'folder', 'c-pasta', r.path, r.note)).join('')}${line('data-a="trash"', 'trash', '', 'Lixeira', 'Itens excluídos')}</div>
     ${S.favs.length ? `<h2 class="sec">Favoritos</h2><div class="qs">${S.favs.map(p => card(p, true)).join('')}</div>` : ''}
-    ${recent.length ? `<h2 class="sec">Recentes</h2><div class="qs">${recent.map(p => card(p)).join('')}</div>` : ''}
-    <h2 class="sec">Pastas</h2><div class="roots">${S.roots.map(r => `<button data-go="${r.path}"><span class="fi c-pasta">${ic({media: 'imagem', backup: 'pacote', ssl: 'chave', homeassistant: 'home', addons: 'codigo', addon_configs: 'gear'}[r.path] || 'folder', 24)}</span><b>${esc(r.name)}</b><small>${esc(r.note)}</small></button>`).join('')}
-      <button data-a="trash"><span class="fi">${ic('trash', 24)}</span><b>Lixeira</b><small>Itens excluídos</small></button></div><div id="space"></div></div></div>`;
+    ${recent.length ? `<h2 class="sec">Recentes</h2><div class="qs">${recent.map(p => card(p)).join('')}</div>` : ''}<div id="space"></div></div>`;
   const d = await api('disk').catch(() => null);
   if (d && $('#space')) $('#space').innerHTML = `<div class="space"><span>Espaço livre</span><b>${size(d.free)} de ${size(d.total)}</b><i><u class="${d.free / d.total < .1 ? 'low' : ''}" style="width:${100 - d.free / d.total * 100}%"></u></i></div>`;
 }
@@ -147,7 +214,7 @@ const B = $('#browse');
 let held = false, holdT;
 B.addEventListener('pointerdown', e => {
   held = false; clearTimeout(holdT);
-  const r = e.target.closest('.row');
+  const r = e.target.closest('.row[data-n]');
   if (e.pointerType == 'mouse' || !r) return;
   const x = e.clientX, y = e.clientY, stop = () => { clearTimeout(holdT); B.removeEventListener('pointermove', mv) };
   const mv = m => { if (Math.hypot(m.clientX - x, m.clientY - y) > 10) stop() };
@@ -167,7 +234,8 @@ B.addEventListener('contextmenu', e => {
 B.addEventListener('input', e => { if (e.target.type == 'search') { S.filter = e.target.value; const p = e.target.selectionStart; drawBrowse(); const n = $('.flt input', B); n.focus(); n.setSelectionRange(p, p) } });
 B.addEventListener('click', e => {
   if (held) { held = false; return }
-  const t = e.target, q = s => t.closest(s), r = q('.row'), a = q('[data-a]')?.dataset.a;
+  const t = e.target, q = s => t.closest(s), r = q('.row[data-n]'), a = q('[data-a]')?.dataset.a;
+  if (q('.addr')) return;
   if (q('[data-unfav]')) return favorite(q('[data-unfav]').dataset.unfav, false);
   if (q('[data-go]')) return go({dir: q('[data-go]').dataset.go});
   if (q('[data-open]')) return openAny(q('[data-open]').dataset.open);
@@ -182,12 +250,12 @@ B.addEventListener('click', e => {
 const actions = {
   tree: () => drawer(true), none: () => { unpick(); drawBrowse() }, all: () => { rows.forEach(i => S.sel.add(i.name)); drawBrowse() }, copy: () => clip(chosen(), false), cut: () => clip(chosen(), true), get: () => download(chosen().map(i => i.path)),
   del: () => remove(chosen()), more: at => itemMenu(chosen(), at), new: at => newMenu(at), dir: at => dirMenu(at), hidden: () => setHidden(true), page: () => { shown += PAGE; drawBrowse() }, paste: () => paste(), noclip: () => { S.clip = null; drawBrowse() },
-  find: () => go({page: 'search'}), trash: () => go({page: 'trash'}),
+  back: () => history.back(), forward: () => history.forward(), up: () => go({dir: dirOf(S.dir)}), trash: () => go({page: 'trash'}),
   sort: at => { const [k, d] = sorting(); menu([['name', 1, 'Nome, de A a Z'], ['name', -1, 'Nome, de Z a A'], ['time', -1, 'Mais recentes primeiro'], ['time', 1, 'Mais antigos primeiro'], ['size', -1, 'Maiores primeiro'], ['size', 1, 'Menores primeiro']].map(([a, b, t]) => ({i: 'sort', t, on: a == k && b == d, go: () => { local.set('sort', [a, b]); drawBrowse() }})), at, 'Ordenar') },
 };
 async function openAny(p) {
-  const i = await attempt(() => api('info', {paths: [p]}));
-  if (i) i.dir ? go({dir: p}) : go({file: p});
+  const i = await attempt(() => locate(p));
+  if (i) go(i.dir ? {dir: i.path} : {file: i.path});
 }
 
 // ---------- menus ----------
@@ -205,7 +273,7 @@ function dirMenu(at) {
 function itemMenu(l, at) {
   if (!l.length) return;
   const one = l.length == 1 && l[0], p = one?.path, ps = l.map(i => i.path);
-  if (one?.root) return menu([{i: 'folder', t: 'Abrir', go: () => go({dir: p})}, {i: 'star', t: S.favs.includes(p) ? 'Tirar dos favoritos' : 'Pôr nos favoritos', go: () => favorite(p, !S.favs.includes(p))}, {i: 'copy', t: 'Copiar o caminho', go: () => copyText(disk(p))}, {i: 'info', t: 'Informações', go: () => details(p)}], at, rootName(p));
+  if (one?.root) return menu([{i: 'folder', t: 'Abrir', go: () => go({dir: p})}, {i: 'star', t: S.favs.includes(p) ? 'Tirar dos favoritos' : 'Pôr nos favoritos', go: () => favorite(p, !S.favs.includes(p))}, {i: 'copy', t: 'Copiar o caminho', go: () => copyText(disk(p))}, {i: 'info', t: 'Informações', go: () => details(p)}], at, p);
   menu([
     one && {i: one.dir ? 'folder' : 'edit', t: 'Abrir', go: () => go(one.dir ? {dir: p} : {file: p})},
     one && !one.dir && {i: 'clock', t: 'Histórico', s: 'Versões guardadas', go: () => history_(p)},

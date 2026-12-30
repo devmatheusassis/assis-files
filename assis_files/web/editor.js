@@ -1,6 +1,6 @@
 'use strict';
 // Arquivos abertos: abas, editor, salvar, comparar e histórico.
-const fontSize = () => local.get('font', narrow.matches ? 14 : 13.5);
+const fontSize = () => local.get('font', 13);
 const wrapOn = () => local.get('wrap', narrow.matches);
 const tab = () => S.tabs.find(t => t.path == S.tab);
 const saveTabs = () => local.set('tabs', S.tabs.map(t => t.path));
@@ -71,7 +71,7 @@ async function openDoc(t, force) {
   drawTabs();
   t.ed?.destroy(); t.ed = null;
   if (d.view != 'texto' && d.view != 'fim') return drawPreview(t);
-  t.el.innerHTML = `<div class="eb"><span class="ep">${esc(disk(dirOf(t.path)))}</span><span class="sp"></span>
+  t.el.innerHTML = `<div class="eb">${address(t.path, 'ep')}<span class="sp"></span>
       <button class="ib" data-a="undo" title="Desfazer" aria-label="Desfazer">${ic('undo')}</button><button class="ib" data-a="redo" title="Refazer" aria-label="Refazer">${ic('redo')}</button><button class="ib" data-a="search" title="Localizar e substituir" aria-label="Localizar e substituir">${ic('search')}</button>
       <button class="ib w" data-a="diff" title="Ver mudanças" aria-label="Ver mudanças">${ic('diff')}</button><button class="ib w" data-a="history" title="Histórico" aria-label="Histórico">${ic('clock')}</button><button class="ib" data-a="more" aria-label="Mais opções">${ic('dots')}</button>
       <button class="b pri" data-a="save">${ic('save', 18)}Salvar</button></div>
@@ -135,7 +135,7 @@ function drawPreview(t) {
   const u = `api/ver/${b64(t.path)}?v=${t.etag}`, name = base(t.path);
   const body = t.view == 'imagem' ? `<img src="${u}" alt="${esc(name)}">` : t.view == 'audio' ? `<audio controls src="${u}"></audio>` : t.view == 'video' ? `<video controls playsinline src="${u}"></video>` : t.view == 'pdf' && !coarse.matches ? `<iframe src="${u}" title="${esc(name)}"></iframe>`
     : empty(t.cat, t.view == 'pdf' ? 'PDF' : 'Este arquivo não é texto', t.view == 'pdf' ? 'Baixe para abrir no leitor do seu aparelho.' : 'Mudar aqui estragaria o conteúdo. Baixe para abrir no programa certo.');
-  t.el.innerHTML = `<div class="eb"><span class="ep">${esc(disk(dirOf(t.path)))}</span><span class="sp"></span><small>${size(t.size)}</small>${/\.svg$/i.test(name) ? `<button class="b" data-a="text">${ic('codigo', 18)}Editar</button>` : ''}${S.packs.some(e => name.toLowerCase().endsWith(e)) ? `<button class="b" data-a="unzip">${ic('pacote', 18)}Extrair</button>` : ''}<button class="b pri" data-a="get">${ic('down', 18)}Baixar</button></div>
+  t.el.innerHTML = `<div class="eb">${address(t.path, 'ep')}<span class="sp"></span><small>${size(t.size)}</small>${/\.svg$/i.test(name) ? `<button class="b" data-a="text">${ic('codigo', 18)}Editar</button>` : ''}${S.packs.some(e => name.toLowerCase().endsWith(e)) ? `<button class="b" data-a="unzip">${ic('pacote', 18)}Extrair</button>` : ''}<button class="b pri" data-a="get">${ic('down', 18)}Baixar</button></div>
     ${warnBox(t.warn)}<div class="pv ${t.view}">${body}</div>`;
   $('.eb', t.el).onclick = e => {
     const a = e.target.closest('[data-a]')?.dataset.a;
