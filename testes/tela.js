@@ -39,7 +39,7 @@ const ok = (c, t) => { if (!c) throw Error('Falhou: ' + t); n++ };
     await p.click('.row >> text=configuration.yaml'); await p.waitForSelector('.wb >> text=Essential'); await sobra('editor');
     await p.click('.eb [data-a=more]'); await sobra('menu do editor'); await p.keyboard.press('Escape');
     await p.click('.cm-content'); await p.keyboard.press('Control+f'); await p.waitForSelector('.cm-search >> text=next'); await sobra('localizar'); await p.keyboard.press('Escape');
-    await p.keyboard.press('Control+End'); await p.keyboard.type('\ntest:\nentity_id: light.va'); await p.waitForSelector('.cm-tooltip-autocomplete >> text=light.varanda'); await foto(p, 'pc-editor'); await p.keyboard.press('Enter');
+    await p.keyboard.press('Control+End'); await p.keyboard.type('\ntest:\nentity_id: light.va'); await p.waitForSelector('.cm-tooltip-autocomplete >> text=light.varanda'); await p.waitForTimeout(200); await foto(p, 'pc-editor'); await p.keyboard.press('Enter');
     await p.keyboard.press('Control+s'); await p.waitForSelector('#toast >> text=previous version backed up'); await sobra('salvo');
     await p.keyboard.press('Control+End'); await p.keyboard.press('Enter'); await p.keyboard.type(' bad: 1'); await p.waitForSelector('.pb.e'); await p.click('[data-a=save]'); await p.waitForSelector('text=The file has an error'); await sobra('erro de YAML'); await foto(p, 'pc-erro'); await p.click('text=Go to the error');
     await p.click('[data-a=diff]'); await p.waitForSelector('.cm-mergeView'); await sobra('comparar'); await foto(p, 'pc-comparar'); await p.click('footer >> text=Back');
@@ -90,9 +90,9 @@ const ok = (c, t) => { if (!c) throw Error('Falhou: ' + t); n++ };
     await p.waitForSelector('.cm-content >> text=default_config');
     ok(await p.isVisible('.wb >> text=Essencial'), 'aviso do tipo de arquivo');
     ok(await p.isDisabled('[data-a=save]'), 'salvar desligado sem mudanças');
-    // sugestões de entidades
+    // sugestões de entidades: o editor ignora um Enter dado no instante em que a lista aparece
     await p.click('.cm-content'); await p.keyboard.press('Control+End'); await p.keyboard.type('\nteste:\nentity_id: light.va');
-    await p.waitForSelector('.cm-tooltip-autocomplete >> text=light.varanda');
+    await p.waitForSelector('.cm-tooltip-autocomplete >> text=light.varanda'); await p.waitForTimeout(200);
     await foto(p, 'pc-editor');
     await p.keyboard.press('Enter');
     await p.keyboard.press('Control+s');
