@@ -1,33 +1,37 @@
-# Como contribuir
+[Português](docs/CONTRIBUTING.pt-BR.md)
 
-## Rodar sem Home Assistant
+# Contributing
+
+## Run without Home Assistant
 ```
 pip install aiohttp pyyaml
 python testes/simular.py
 ```
-Abra `http://localhost:8099`. As pastas, o Home Assistant e o Google Drive são de mentira.
+Open `http://localhost:8099`. The folders, Home Assistant and Google Drive are simulated.
 
-## Testar
+## Test
 ```
 python testes/testar.py
 node testes/tela.js pc
 node testes/tela.js celular
+node testes/tela.js ingles
 ```
-Os testes de tela precisam do Playwright (`npm i playwright && npx playwright install chromium`). Com uma pasta no fim do comando, eles também salvam os prints.
+The screen tests need Playwright (`npm i playwright && npx playwright install chromium`). With a folder at the end of the command, they also save screenshots.
 
-## Onde está cada coisa
-| Arquivo | Função |
+## Where things are
+| File | Purpose |
 |---|---|
-| `assis_files/app.py` | Servidor e operações com arquivos |
-| `assis_files/versoes.py` | Ajustes, histórico, lixeira e Git |
-| `assis_files/tipos.py` | Avisos por tipo de arquivo e conferência de YAML, JSON e outros |
+| `assis_files/app.py` | Server and file operations |
+| `assis_files/idioma.py` | Language of the server messages |
+| `assis_files/versoes.py` | Settings, history, trash and Git |
+| `assis_files/tipos.py` | Warnings by file type and checks for YAML, JSON and others |
 | `assis_files/drive.py` | Google Drive |
-| `assis_files/web/` | Tela, sem etapa de montagem |
-| `editor/` | Pacote do CodeMirror. Depois de mudar: `npm ci && npm run build` |
-| `arte/` | Logo em vetor. `node arte/png.js` gera os PNG |
+| `assis_files/web/` | Interface, no build step |
+| `editor/` | CodeMirror bundle. After changing it: `npm ci && npm run build` |
+| `arte/` | Vector logo. `node arte/png.js` generates the PNGs |
 
-## Antes de enviar
-- Textos da tela em português simples.
-- Toda operação que apaga ou substitui precisa ter volta, ou avisar que não tem.
-- A cada versão, mude o número em `assis_files/config.yaml` e `assis_files/CHANGELOG.md`.
-- Nunca envie arquivos da sua casa, endereços ou senhas.
+## Before submitting
+- Every text on screen in both languages, in simple sentences: `L('texto em português', 'text in English')`, the same in the interface and the server.
+- Anything that deletes or replaces must be reversible, or warn that it isn’t.
+- For each version, change the number in `assis_files/config.yaml` and `assis_files/CHANGELOG.md`.
+- Never submit files from your home, addresses or passwords.

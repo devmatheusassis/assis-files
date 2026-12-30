@@ -12,6 +12,7 @@ from pathlib import Path
 
 from aiohttp import ClientError, ClientTimeout
 
+from idioma import L
 from versoes import Fail
 
 API = os.environ.get("AF_GOOGLE", "https://www.googleapis.com")
@@ -44,7 +45,7 @@ class Drive:
             return got[0]
         entry = next((e for e in self._load("core.config_entries").get("entries", []) if e.get("entry_id") == acc and e.get("domain") == "google_drive"), None)
         if not entry:
-            raise Fail("A integração Google Drive não está mais no Home Assistant.", 404)
+            raise Fail(L("A integração Google Drive não está mais no Home Assistant.", "The Google Drive integration is no longer in Home Assistant."), 404)
         data = entry.get("data", {})
         tok, impl = data.get("token", {}), data.get("auth_implementation")
         if not renew and tok.get("access_token") and tok.get("expires_at", 0) > time.time() + 120:
@@ -57,17 +58,17 @@ class Drive:
             cred = next((c for c in reversed(self._load("application_credentials").get("items", []))
                          if c.get("domain") == "google_drive" and (c.get("auth_domain") or c.get("id")) == impl), None)
             if not cred:
-                raise Fail("Não encontrei as credenciais da integração Google Drive.", 502)
+                raise Fail(L("Não encontrei as credenciais da integração Google Drive.", "Couldn’t find the Google Drive integration credentials."), 502)
             call = self.http.post(OAUTH, data={**body, "grant_type": "refresh_token", "client_id": cred["client_id"], "client_secret": cred["client_secret"]})
         try:
             async with call as r:
                 if r.status in (400, 401):
-                    raise Fail("O Google não aceita mais esta autorização. Reconecte a integração Google Drive no Home Assistant.", 502)
+                    raise Fail(L("O Google não aceita mais esta autorização. Reconecte a integração Google Drive no Home Assistant.", "Google no longer accepts this authorization. Reconnect the Google Drive integration in Home Assistant."), 502)
                 if r.status != 200:
-                    raise Fail(f"O Google respondeu com erro {r.status}.", 502)
+                    raise Fail(L(f"O Google respondeu com erro {r.status}.", f"Google responded with error {r.status}."), 502)
                 j = await r.json()
         except (ClientError, asyncio.TimeoutError) as e:
-            raise Fail("Não foi possível falar com o Google.", 502) from e
+            raise Fail(L("Não foi possível falar com o Google.", "Couldn’t reach Google."), 502) from e
         self.tokens[acc] = (j["access_token"], time.time() + int(j.get("expires_in", 3000)))
         return j["access_token"]
 
@@ -79,7 +80,7 @@ class Drive:
             try:
                 r = await self.http.request(method, path if path.startswith("http") else API + path, headers={**head, "Authorization": f"Bearer {tok}"}, **kw)
             except (ClientError, asyncio.TimeoutError) as e:
-                raise Fail("Não foi possível falar com o Google Drive.", 502) from e
+                raise Fail(L("Não foi possível falar com o Google Drive.", "Couldn’t reach Google Drive."), 502) from e
             if r.status in ok:
                 return r
             why = ""
@@ -91,10 +92,10 @@ class Drive:
             if r.status == 401 and not again:
                 continue
             if r.status == 404:
-                raise Fail("Não encontrei este item no Google Drive.", 404)
+                raise Fail(L("Não encontrei este item no Google Drive.", "Couldn’t find this item in Google Drive."), 404)
             if "storage quota" in why.lower():
-                raise Fail("O Google Drive está sem espaço.", 507)
-            raise Fail(f"O Google Drive recusou: {why or r.status}", 502)
+                raise Fail(L("O Google Drive está sem espaço.", "Google Drive is out of space."), 507)
+            raise Fail(L(f"O Google Drive recusou: {why or r.status}", f"Google Drive refused: {why or r.status}"), 502)
 
     async def json(self, acc, method, path, **kw):
         async with await self.call(acc, method, path, **kw) as r:
@@ -103,7 +104,7 @@ class Drive:
     @staticmethod
     def fid(v):
         if not isinstance(v, str) or not re.fullmatch(r"[\w-]{1,200}", v):
-            raise Fail("Item do Drive inválido.")
+            raise Fail(L("Item do Drive inválido.", "Invalid Drive item."))
         return v
 
     async def query(self, acc, q):
@@ -138,7 +139,7 @@ class Drive:
     async def trash(self, acc, fid):
         f = await self.json(acc, "GET", f"/drive/v3/files/{self.fid(fid)}", params={"fields": "id,name,properties"})
         if (f.get("properties") or {}).get("home_assistant"):
-            raise Fail("Este item é dos backups do Home Assistant. Apague pela tela de backups dele.")
+            raise Fail(L("Este item é dos backups do Home Assistant. Apague pela tela de backups dele.", "This item belongs to the Home Assistant backups. Delete it from its backups page."))
         await self.json(acc, "PATCH", f"/drive/v3/files/{f['id']}", params={"fields": "id"}, json={"trashed": True})
         return f["name"]
 
@@ -154,7 +155,7 @@ class Drive:
                 f.seek(pos)
                 data = await asyncio.to_thread(f.read, min(CHUNK, size - pos))
                 if len(data) < min(CHUNK, size - pos):
-                    raise Fail("O arquivo mudou durante o envio. Tente de novo.")
+                    raise Fail(L("O arquivo mudou durante o envio. Tente de novo.", "The file changed during the upload. Try again."))
                 span = f"bytes {pos}-{pos + len(data) - 1}/{size}" if size else "bytes */0"
                 try:
                     async with self.http.put(where, data=data, headers={"Content-Range": span}, timeout=LONG) as r:
@@ -166,12 +167,12 @@ class Drive:
                             pos, fails = int(m[1]) + 1 if m else 0, 0
                             continue
                         if r.status < 500 and r.status != 429:
-                            raise Fail("O Google Drive recusou o envio. Confira o espaço livre na conta.", 502)
+                            raise Fail(L("O Google Drive recusou o envio. Confira o espaço livre na conta.", "Google Drive refused the upload. Check the free space in the account."), 502)
                 except (ClientError, asyncio.TimeoutError):
                     pass
                 fails += 1
                 if fails > 5:
-                    raise Fail("A conexão com o Google Drive caiu várias vezes.", 502)
+                    raise Fail(L("A conexão com o Google Drive caiu várias vezes.", "The connection to Google Drive dropped several times."), 502)
                 await asyncio.sleep(2 ** fails)
                 # pergunta até onde chegou, para continuar dali
                 try:
@@ -197,6 +198,6 @@ class Drive:
                         pos += len(data)
                         job.step(pos, size)
         except (ClientError, asyncio.TimeoutError) as e:
-            raise Fail("A conexão com o Google Drive caiu no meio do caminho.", 502) from e
+            raise Fail(L("A conexão com o Google Drive caiu no meio do caminho.", "The connection to Google Drive dropped midway."), 502) from e
         if size and pos != size:
-            raise Fail("O arquivo veio incompleto do Google Drive.", 502)
+            raise Fail(L("O arquivo veio incompleto do Google Drive.", "The file arrived incomplete from Google Drive."), 502)

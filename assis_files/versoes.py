@@ -13,7 +13,9 @@ import subprocess
 import time
 from pathlib import Path
 
-DEFAULTS = {"theme": "grafite", "backup": True, "side": False, "review": False, "keep": 50, "days": 90, "trash_days": 30, "hidden": False, "drive": False}
+from idioma import L
+
+DEFAULTS = {"lang": "en", "theme": "grafite", "backup": True, "side": False, "review": False, "keep": 50, "days": 90, "trash_days": 30, "hidden": False, "drive": False}
 VERSION_MAX = 20_000_000
 TEMP = ".assis-tmp-"
 
@@ -121,7 +123,7 @@ class Store:
     def version(self, vid):
         r = self.q("SELECT * FROM versions WHERE id=?", int(vid))
         if not r:
-            raise Fail("Esta versão não existe mais.", 404)
+            raise Fail(L("Esta versão não existe mais.", "This version no longer exists."), 404)
         return r[0], gzip.decompress((self.blobs / r[0]["hash"][:2] / f"{r[0]['hash']}.gz").read_bytes())
 
     def moved(self, old, new):
@@ -149,7 +151,7 @@ class Store:
                     raise
                 gone = False
                 if shutil.disk_usage(box).free < size + 200_000_000:
-                    raise Fail("Não há espaço para guardar na lixeira.", 409, need="permanent") from e
+                    raise Fail(L("Não há espaço para guardar na lixeira.", "There is no space to keep this in the trash."), 409, need="permanent") from e
                 if is_dir:
                     shutil.copytree(real, box / "item", symlinks=True)
                 else:
@@ -157,7 +159,7 @@ class Store:
         except BaseException as e:
             shutil.rmtree(box, ignore_errors=True)
             if isinstance(e, shutil.Error):
-                raise Fail("Há itens nesta pasta que não podem ir para a lixeira.", 409, need="permanent") from e
+                raise Fail(L("Há itens nesta pasta que não podem ir para a lixeira.", "Some items in this folder can’t go to the trash."), 409, need="permanent") from e
             raise
         self.q("INSERT INTO trash VALUES(?,?,?,?,?,?,?)", tid, vpath, real.name, time.time(), size, is_dir, user)
         if not gone:
@@ -168,7 +170,7 @@ class Store:
             return self.q("SELECT * FROM trash ORDER BY time DESC")
         r = self.q("SELECT * FROM trash WHERE id=?", str(tid))
         if not r:
-            raise Fail("Este item não está mais na lixeira.", 404)
+            raise Fail(L("Este item não está mais na lixeira.", "This item is no longer in the trash."), 404)
         return r[0]
 
     def purge(self, tid):
@@ -190,8 +192,7 @@ class Store:
 
 
 # ---------- Git ----------
-IGNORE = """# Criado pelo Assis Files: senhas e dados internos ficam fora do histórico
-secrets.yaml
+IGNORE = """secrets.yaml
 .storage/
 .cloud/
 .ssh/
@@ -233,17 +234,17 @@ class Git:
         try:
             p = subprocess.run(cmd, input=data, capture_output=True, timeout=120, env=env)
         except FileNotFoundError as e:
-            raise Fail("O Git não está instalado.", 500) from e
+            raise Fail(L("O Git não está instalado.", "Git isn’t installed."), 500) from e
         except subprocess.TimeoutExpired as e:
-            raise Fail("O Git demorou demais para responder.", 504) from e
+            raise Fail(L("O Git demorou demais para responder.", "Git took too long to respond."), 504) from e
         if p.returncode not in ok:
             msg = p.stderr.decode("utf-8", "replace").strip().split("\n")[-1]
-            raise Fail("Outro programa está usando este repositório. Tente de novo." if "index.lock" in msg else f"O Git recusou: {msg[:300]}")
+            raise Fail(L("Outro programa está usando este repositório. Tente de novo.", "Another program is using this repository. Try again.") if "index.lock" in msg else L(f"O Git recusou: {msg[:300]}", f"Git refused: {msg[:300]}"))
         return p.stdout if raw else p.stdout.decode("utf-8", "replace")
 
     def init(self, ha):
         with contextlib.suppress(FileExistsError), open(Path(self.dir) / ".gitignore", "x") as f:
-            f.write(IGNORE if ha else "secrets.yaml\n.env\n*.key\n*.log\n*.bak\n__pycache__/\n")
+            f.write(L("# Criado pelo Assis Files: senhas e dados internos ficam fora do histórico\n", "# Created by Assis Files: passwords and internal data stay out of the history\n") + IGNORE if ha else "secrets.yaml\n.env\n*.key\n*.log\n*.bak\n__pycache__/\n")
         self.run("init", "-q", "-b", "main")
 
     def head(self):
@@ -275,7 +276,7 @@ class Git:
 
     def sha(self, ref):
         if not isinstance(ref, str) or not (ref == "HEAD" or HEX.fullmatch(ref)):
-            raise Fail("Versão inválida.")
+            raise Fail(L("Versão inválida.", "Invalid version."))
         return ref
 
     def files(self, ref):

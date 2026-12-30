@@ -2,6 +2,14 @@
 const $ = (s, e = document) => e.querySelector(s), $$ = (s, e = document) => [...e.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const local = {get: (k, d) => { try { return JSON.parse(localStorage.getItem('af_' + k)) ?? d } catch { return d } }, set: (k, v) => { try { v == null ? localStorage.removeItem('af_' + k) : localStorage.setItem('af_' + k, JSON.stringify(v)) } catch {} }};
+// idioma: L('texto em português', 'text in English')
+let LANG = local.get('lang', 'en');
+const L = (pt, en) => LANG == 'pt' ? pt : en;
+const LOCALE = () => L('pt-BR', /^en/.test(navigator.language) ? navigator.language : 'en-GB');
+function setLang(v) {
+  LANG = v == 'pt' ? 'pt' : 'en'; local.set('lang', LANG); document.documentElement.lang = L('pt-BR', 'en'); CM.setLang(LANG);
+  for (const [k, t] of [['#nav', L('Seções', 'Sections')], ['#tree', L('Árvore de pastas', 'Folder tree')], ['#tabs', L('Arquivos abertos', 'Open files')]]) $(k)?.setAttribute('aria-label', t);
+}
 const narrow = matchMedia('(max-width:860px)'), coarse = matchMedia('(pointer:coarse)');
 
 // tamanhos: valem só neste aparelho
@@ -36,12 +44,12 @@ P.texto = P.config; P.arquivo = P.file; P.pasta = P.folder;
 const ic = (n, s = 20) => `<svg style="width:${s / 16}rem;height:${s / 16}rem" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n] || P.file}</svg>`;
 
 // ---------- formatos ----------
-const size = n => n < 1000 ? n + ' B' : n < 1e6 ? (n / 1e3).toFixed(n < 1e4 ? 1 : 0).replace('.', ',') + ' KB' : n < 1e9 ? (n / 1e6).toFixed(n < 1e7 ? 1 : 0).replace('.', ',') + ' MB' : (n / 1e9).toFixed(1).replace('.', ',') + ' GB';
-const hour = t => new Date(t * 1000).toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'});
+const size = n => n < 1000 ? n + ' B' : n < 1e6 ? (n / 1e3).toFixed(n < 1e4 ? 1 : 0).replace('.', L(',', '.')) + ' KB' : n < 1e9 ? (n / 1e6).toFixed(n < 1e7 ? 1 : 0).replace('.', L(',', '.')) + ' MB' : (n / 1e9).toFixed(1).replace('.', L(',', '.')) + ' GB';
+const hour = t => new Date(t * 1000).toLocaleTimeString(LOCALE(), {hour: '2-digit', minute: '2-digit'});
 function when(t) {
   const d = new Date(t * 1000), n = new Date(), k = x => new Date(x.getFullYear(), x.getMonth(), x.getDate());
   const diff = Math.round((k(n) - k(d)) / 864e5);
-  return diff == 0 ? 'hoje, ' + hour(t) : diff == 1 ? 'ontem, ' + hour(t) : d.toLocaleDateString('pt-BR', {day: '2-digit', month: '2-digit', year: 'numeric'});
+  return diff == 0 ? L('hoje, ', 'today, ') + hour(t) : diff == 1 ? L('ontem, ', 'yesterday, ') + hour(t) : d.toLocaleDateString(LOCALE(), {day: '2-digit', month: '2-digit', year: 'numeric'});
 }
 const plural = (n, a, b) => n + ' ' + (n == 1 ? a : b);
 const base = p => p.slice(p.lastIndexOf('/') + 1), dirOf = p => p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '';
@@ -52,9 +60,9 @@ const fault = (msg, body = {}) => Object.assign(new Error(msg), {body, need: bod
 async function send(method, url, body, json = true) {
   let r;
   try { r = await fetch('api/' + url, {method, headers: {'X-Assis': '1', ...(json ? {'Content-Type': 'application/json'} : {})}, body: json ? JSON.stringify(body || {}) : body}) }
-  catch { throw fault('Sem conexão com o Home Assistant.', {need: 'offline'}) }
+  catch { throw fault(L('Sem conexão com o Home Assistant.', 'No connection to Home Assistant.'), {need: 'offline'}) }
   const d = await r.json().catch(() => null);
-  if (!r.ok || !d) throw fault(d?.error || (r.status == 401 || r.status == 403 ? 'O acesso expirou. Abra a página de novo.' : 'O Assis Files não respondeu (erro ' + r.status + ').'), d || {});
+  if (!r.ok || !d) throw fault(d?.error || (r.status == 401 || r.status == 403 ? L('O acesso expirou. Abra a página de novo.', 'Your session expired. Open the page again.') : L(`O Assis Files não respondeu (erro ${r.status}).`, `Assis Files didn’t respond (error ${r.status}).`)), d || {});
   return d;
 }
 /** Chama o servidor. Se a tarefa demorar, mostra o andamento com a opção de cancelar. */
@@ -73,17 +81,17 @@ async function api(path, body) {
   } finally { t.end() }
 }
 /** Executa mostrando o erro, se houver. Devolve undefined quando falha. */
-async function attempt(fn) { try { return await fn() } catch (e) { if (e.need != 'cancelled') toast(e.message, true); else toast('Cancelado') } }
+async function attempt(fn) { try { return await fn() } catch (e) { if (e.need != 'cancelled') toast(e.message, true); else toast(L('Cancelado', 'Cancelled')) } }
 
 function tray(label, onstop) {
   const e = document.createElement('div');
   e.className = 'job';
-  e.innerHTML = `<div class="tx"><b></b><small></small><i><u></u></i></div>${onstop ? `<button class="ib" aria-label="Cancelar">${ic('x', 18)}</button>` : ''}`;
-  if (onstop) $('button', e).onclick = b => { onstop(); $('small', e).textContent = 'Cancelando…'; b.currentTarget.disabled = true };
+  e.innerHTML = `<div class="tx"><b></b><small></small><i><u></u></i></div>${onstop ? `<button class="ib" aria-label="${L('Cancelar', 'Cancel')}">${ic('x', 18)}</button>` : ''}`;
+  if (onstop) $('button', e).onclick = b => { onstop(); $('small', e).textContent = L('Cancelando…', 'Cancelling…'); b.currentTarget.disabled = true };
   $('#tray').append(e);
   const set = (pos, total, l = label) => {
     $('b', e).textContent = l;
-    $('small', e).textContent = total ? `${size(pos)} de ${size(total)}` : pos ? size(pos) : 'Aguarde…';
+    $('small', e).textContent = total ? `${size(pos)} ${L('de', 'of')} ${size(total)}` : pos ? size(pos) : L('Aguarde…', 'Please wait…');
     $('u', e).style.width = total ? Math.min(100, pos / total * 100) + '%' : '30%';
     e.classList.toggle('wait', !total);
   };
@@ -98,7 +106,7 @@ function toast(t, bad) { const e = $('#toast'); e.textContent = t; e.className =
 function sheet(title, body, foot = '', o = {}) {
   const back = document.createElement('div'), before = document.activeElement;
   back.className = 'back';
-  back.innerHTML = `<div class="sheet ${o.cls || ''}" role="dialog" aria-modal="true" aria-label="${esc(title)}"><header><h2>${esc(title)}</h2><button class="ib" data-x aria-label="Fechar">${ic('x')}</button></header><div class="body">${body}</div>${foot && `<footer>${foot}</footer>`}</div>`;
+  back.innerHTML = `<div class="sheet ${o.cls || ''}" role="dialog" aria-modal="true" aria-label="${esc(title)}"><header><h2>${esc(title)}</h2><button class="ib" data-x aria-label="${L('Fechar', 'Close')}">${ic('x')}</button></header><div class="body">${body}</div>${foot && `<footer>${foot}</footer>`}</div>`;
   const close = () => { if (!back.isConnected) return; back.remove(); removeEventListener('keydown', key, true); o.onclose?.(); if (!coarse.matches) before?.focus?.() };
   const key = e => {
     if ($('#layer').lastElementChild != back) return;
@@ -124,12 +132,12 @@ function choose(title, html, buttons) {
     $$('footer button', s).forEach(b => b.onclick = () => { v = buttons[b.dataset.i][0]; s.close() });
   });
 }
-const ask = (title, html, yes, danger) => choose(title, html, [[null, 'Cancelar'], [true, yes, danger ? 'dan' : 'pri']]);
+const ask = (title, html, yes, danger) => choose(title, html, [[null, L('Cancelar', 'Cancel')], [true, yes, danger ? 'dan' : 'pri']]);
 
 /** Pede um texto. "go" recebe o valor e pode lançar erro, que aparece na própria folha. */
 function askText(title, label, value, yes, go, o = {}) {
   const s = sheet(title, `<form><label class="fl"><span>${esc(label)}</span><input type="text" value="${esc(value)}" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done"></label><p class="note" data-h></p><p class="err"></p></form>`,
-    `<button class="b grow" data-n>Cancelar</button><button class="b pri grow" data-y>${esc(yes)}</button>`, {focus: 'input'});
+    `<button class="b grow" data-n>${L('Cancelar', 'Cancel')}</button><button class="b pri grow" data-y>${esc(yes)}</button>`, {focus: 'input'});
   const inp = $('input', s), hint = () => { $('[data-h]', s).innerHTML = o.hint?.(inp.value.trim()) || '' };
   const dot = o.stem ? value.lastIndexOf('.') : -1;
   inp.setSelectionRange(0, dot > 0 ? dot : value.length);
@@ -147,7 +155,7 @@ function menu(items, at, title = '') {
   items = items.filter((x, i, a) => x !== undefined && x !== false && !(x === null && (!i || a[i - 1] === null)));
   const html = items.map((x, i) => x ? `<button role="menuitem" class="mi ${x.dan ? 'dan' : ''}" data-i="${i}">${ic(x.i)}<span>${esc(x.t)}${x.s ? `<small>${esc(x.s)}</small>` : ''}</span>${x.on ? ic('check', 18) : ''}</button>` : '<hr>').join('');
   if (narrow.matches) {
-    const s = sheet(title || 'Opções', `<div class="menu" role="menu">${html}</div>`, '', {cls: 'ms'});
+    const s = sheet(title || L('Opções', 'Options'), `<div class="menu" role="menu">${html}</div>`, '', {cls: 'ms'});
     $$('.mi', s).forEach(b => b.onclick = () => { s.close(); items[b.dataset.i].go() });
     return;
   }
@@ -169,13 +177,13 @@ function menu(items, at, title = '') {
   $$('.mi', m).forEach(b => b.onclick = () => { off(); items[b.dataset.i].go() });
   $('.mi', m)?.focus({preventScroll: true});
 }
-async function copyText(t, msg = 'Copiado') {
+async function copyText(t, msg = L('Copiado', 'Copied')) {
   try { await navigator.clipboard.writeText(t) }
   catch {
     const a = document.createElement('textarea'), f = document.activeElement;
     a.value = t; a.style.cssText = 'position:fixed;opacity:0;top:0'; ($('#layer').lastElementChild || document.body).append(a); a.select();
     const ok = document.execCommand('copy'); a.remove(); f?.focus?.({preventScroll: true});
-    if (!ok) return toast('O navegador não deixou copiar', true);
+    if (!ok) return toast(L('O navegador não deixou copiar', 'The browser blocked copying'), true);
   }
   toast(msg);
 }

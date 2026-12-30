@@ -1,8 +1,12 @@
+## 1.2.0
+- The app is now available in English and Portuguese. English is the default. To change it: **Settings → Language**.
+- Em português: o app agora abre em inglês. Para voltar, abra **Settings → Language → Português (Brasil)**.
+
 ## 1.1.0
-- Tamanho da tela, das letras e da lista ajustável em **Ajustes**, por aparelho. O padrão ficou menor.
-- Barra de endereço com o caminho real (`homeassistant › www`): abre qualquer pasta do caminho, lista as subpastas e aceita digitar ou colar um caminho.
-- Botões de voltar, avançar e subir uma pasta.
-- As pastas principais aparecem com o nome real e em lista, como as demais.
+- Adjustable screen, text and list size in **Settings**, per device. The default is smaller.
+- Address bar with the real path (`homeassistant › www`): opens any folder in the path, lists subfolders and lets you type or paste a path.
+- Buttons to go back, forward and up one folder.
+- The main folders appear with their real names, in a list like the others.
 
 ## 1.0.0
-- Primeira versão.
+- First version.

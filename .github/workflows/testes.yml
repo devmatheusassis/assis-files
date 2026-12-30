@@ -19,7 +19,7 @@ jobs:
   tela:
     runs-on: ubuntu-latest
     strategy:
-      matrix: {aparelho: [pc, celular]}
+      matrix: {aparelho: [pc, celular, ingles]}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

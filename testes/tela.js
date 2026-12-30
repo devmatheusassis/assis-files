@@ -1,6 +1,6 @@
-// Testes da tela, no computador e no celular, contra o simulador. Uso: node testes/tela.js pc|celular [pasta para os prints]
+// Testes da tela, no computador e no celular, contra o simulador. Uso: node testes/tela.js pc|celular|ingles [pasta para os prints]
 const {chromium, devices} = require('playwright'), {spawn} = require('child_process'), path = require('path'), fs = require('fs'), os = require('os');
-const PC = process.argv[2] != 'celular', PORT = PC ? 8123 : 8124, URL = `http://localhost:${PORT}/`, OUT = process.argv[3];
+const EN = process.argv[2] == 'ingles', PC = process.argv[2] != 'celular', PORT = EN ? 8125 : PC ? 8123 : 8124, URL = `http://localhost:${PORT}/`, OUT = process.argv[3];
 let n = 0, erros = [];
 const ok = (c, t) => { if (!c) throw Error('Falhou: ' + t); n++ };
 
@@ -13,6 +13,7 @@ const ok = (c, t) => { if (!c) throw Error('Falhou: ' + t); n++ };
     const c = await b.newContext({locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', deviceScaleFactor: 2, acceptDownloads: true, ...o}), p = await c.newPage();
     p.setDefaultTimeout(8000);
     p.on('pageerror', e => erros.push(e.message)); p.on('console', m => { if (m.type() == 'error' && !/status of (4|5)\d\d/.test(m.text())) erros.push(m.text()) });
+    if (!EN) await c.request.post(URL + 'api/settings', {headers: {'X-Assis': '1'}, data: {lang: 'pt'}});
     await p.goto(URL);
     return p;
   };
@@ -20,7 +21,49 @@ const ok = (c, t) => { if (!c) throw Error('Falhou: ' + t); n++ };
   const foto = async (p, nome) => { if (OUT) { await p.evaluate(() => document.querySelector('#toast').classList.remove('on')); await p.waitForTimeout(350); await p.screenshot({path: path.join(OUT, nome + '.png')}) } };
   try {
     let p;
-    if (PC) {
+    if (EN) {
+    // ---------- inglês, o idioma de fábrica ----------
+    // sobra de português na tela: acentos ou palavras comuns, fora do conteúdo dos arquivos e dos nomes
+    const sobra = async onde => {
+      const t = await p.evaluate(() => { const c = document.body.cloneNode(true); c.querySelectorAll('.cm-content,.cm-gutters,.cm-mergeView,script,pre,code,.hit,select[data-lang]').forEach(e => e.remove()); return [c.textContent, ...[...c.querySelectorAll('[aria-label],[title],[placeholder]')].flatMap(e => [e.getAttribute('aria-label'), e.title, e.placeholder])].filter(Boolean).join(' | ') });
+      const m = t.replace('Matheus Henrique de Assis', '').match(/.{0,30}([ãõçáéíóúâêô]|(?<![\w/.-])(de|para|não|com|arquivos?|pastas?|salvar|abrir|nenhum|depois|antes|uma?|seu|sua)(?![\w/.-])).{0,30}/i);
+      ok(!m, `português na tela em inglês (${onde}): ${m?.[0]}`);
+    };
+    p = await abrir({viewport: {width: 1320, height: 820}, locale: 'en-US'});
+    await p.waitForSelector('text=Add to the sidebar?'); await sobra('convite'); await p.click('text=Show in sidebar'); await p.waitForSelector('#toast >> text=Added to the sidebar');
+    ok(await p.evaluate(() => document.documentElement.lang) == 'en', 'idioma da página'); await sobra('início');
+    await p.click('.roots >> text=homeassistant'); await p.waitForSelector('.row >> text=secrets.yaml'); await sobra('lista'); await foto(p, 'pc-lista');
+    await p.click('.bar [data-a=new]'); await sobra('menu novo'); await p.keyboard.press('Escape'); await p.click('.bar [data-a=sort]'); await sobra('menu ordenar'); await p.keyboard.press('Escape');
+    await p.click('.row:has-text("secrets.yaml")', {button: 'right'}); await sobra('menu do item'); await p.click('.pop >> text=Details'); await p.waitForSelector('.kv'); await sobra('informações'); await p.keyboard.press('Escape');
+    await p.click('.row:has-text("scenes.yaml")', {button: 'right'}); await p.click('.pop >> text=Delete'); await p.waitForSelector('text=Delete the file?'); await sobra('excluir'); await p.click('footer >> text=Cancel');
+    await p.click('.row >> text=configuration.yaml'); await p.waitForSelector('.wb >> text=Essential'); await sobra('editor');
+    await p.click('.eb [data-a=more]'); await sobra('menu do editor'); await p.keyboard.press('Escape');
+    await p.click('.cm-content'); await p.keyboard.press('Control+f'); await p.waitForSelector('.cm-search >> text=next'); await sobra('localizar'); await p.keyboard.press('Escape');
+    await p.keyboard.press('Control+End'); await p.keyboard.type('\ntest:\nentity_id: light.va'); await p.waitForSelector('.cm-tooltip-autocomplete >> text=light.varanda'); await foto(p, 'pc-editor'); await p.keyboard.press('Enter');
+    await p.keyboard.press('Control+s'); await p.waitForSelector('#toast >> text=previous version backed up'); await sobra('salvo');
+    await p.keyboard.press('Control+End'); await p.keyboard.press('Enter'); await p.keyboard.type(' bad: 1'); await p.waitForSelector('.pb.e'); await p.click('[data-a=save]'); await p.waitForSelector('text=The file has an error'); await sobra('erro de YAML'); await foto(p, 'pc-erro'); await p.click('text=Go to the error');
+    await p.click('[data-a=diff]'); await p.waitForSelector('.cm-mergeView'); await sobra('comparar'); await foto(p, 'pc-comparar'); await p.click('footer >> text=Back');
+    // com mudanças pendentes, o idioma não troca: recarregar perderia a edição
+    await p.click('.n-settings'); await p.waitForSelector('[data-lang]'); await sobra('ajustes'); await p.selectOption('[data-lang]', 'pt'); await p.waitForSelector('#toast.bad >> text=Save or close'); ok(await p.inputValue('[data-lang]') == 'en', 'não troca com edição pendente');
+    await p.click('.n-files'); await p.click('.eb [data-a=more]'); await p.click('text=Discard changes'); await p.click('footer >> text=Discard'); await p.waitForFunction(() => !document.querySelector('.dirty'));
+    await p.click('.eb [data-a=history]'); await p.waitForSelector('.sheet .item >> text=before saving'); await sobra('histórico'); await p.keyboard.press('Escape');
+    await p.click('.eb [data-a=more]'); await p.click('.mi >> text=Check configuration'); await p.waitForSelector('text=Valid configuration'); await sobra('verificar'); await p.click('footer >> text=Cancel');
+    await p.click('.n-trash'); await p.waitForSelector('text=The trash is empty'); await sobra('lixeira'); await p.click('.n-search'); await p.waitForSelector('.sf input'); await sobra('busca');
+    await p.click('.n-git'); await p.click('text=Start in this folder'); await p.waitForSelector('#gm'); await sobra('git'); await p.fill('#gm', 'First version'); await p.click('text=/^\\s*Commit\\s*$/'); await p.waitForSelector('text=Nothing changed');
+    fs.appendFileSync(disco('homeassistant/automations.yaml'), '- id: "2"\n  alias: New\n'); await p.click('.top [data-a=sync]'); await p.waitForSelector('.chg >> text=changed'); await foto(p, 'pc-git');
+    await p.click('.n-drive'); await p.waitForSelector('text=Use Google Drive here?'); await sobra('drive desligado'); await p.click('button >> text="Turn on"'); await p.waitForSelector('.item >> text=Home Assistant'); await sobra('drive');
+    await p.click('.n-settings'); await p.click('[data-a=log]'); await p.waitForSelector('.sheet .item >> text=edited'); await sobra('atividade'); await p.keyboard.press('Escape');
+    // trocar para português e voltar
+    await foto(p, 'pc-ajustes-en'); await p.selectOption('[data-lang]', 'pt'); await p.waitForSelector('h1 >> text=Ajustes'); ok(await p.evaluate(() => document.documentElement.lang) == 'pt-BR' && await p.isVisible('#nav >> text=Buscar'), 'português'); await foto(p, 'pc-ajustes-pt');
+    await p.reload(); await p.waitForSelector('#nav >> text=Buscar'); ok(true, 'idioma guardado');
+    await p.click('.n-settings'); await p.selectOption('[data-lang]', 'en'); await p.waitForSelector('h1 >> text=Settings'); ok(true, 'volta ao inglês');
+    p = await abrir({...devices['Pixel 7'], locale: 'en-US'}); await p.waitForSelector('.roots'); await p.waitForTimeout(400); await sobra('início no celular'); await foto(p, 'cel-inicio');
+    ok(await p.evaluate(() => [...document.querySelectorAll('#nav button')].filter(b => b.offsetParent).every(b => b.scrollWidth <= b.clientWidth + 1)), 'nomes cabem na navegação');
+    await p.tap('.roots >> text=homeassistant'); await p.waitForSelector('.row >> text=secrets.yaml'); await sobra('lista no celular'); await foto(p, 'cel-lista');
+    await p.tap('.bar [data-a=new]'); await sobra('novo no celular'); await p.tap('.sheet [data-x]');
+    await p.locator('.row:has-text("scenes.yaml") .go').dispatchEvent('pointerdown', {pointerType: 'touch', clientX: 100, clientY: 300}); await p.waitForTimeout(550); ok(await p.locator('.bar.sel b').textContent() == '1 selected', 'seleção'); await foto(p, 'cel-selecao'); await p.locator('.row:has-text("scenes.yaml") .go').dispatchEvent('click'); await p.tap('.bar [data-a=none]');
+    await p.tap('.bar [data-a=tree]'); await p.waitForTimeout(300); await foto(p, 'cel-arvore'); await p.tap('#tree .tr[data-p="homeassistant/automations.yaml"]'); await p.waitForSelector('.cm-line >> text=varanda'); await p.tap('.cm-content'); await p.waitForTimeout(150); await p.tap('.keys >> text=#'); await sobra('editor no celular'); await foto(p, 'cel-editor');
+    } else if (PC) {
     // ---------- computador ----------
     p = await abrir({viewport: {width: 1320, height: 820}});
     await p.click('text=Mostrar na barra lateral');
@@ -156,6 +199,6 @@ const ok = (c, t) => { if (!c) throw Error('Falhou: ' + t); n++ };
     }
     ok(!erros.length, 'erros na página: ' + erros.join(' | '));
     console.log(n + ' verificações de tela passaram');
-  } catch (e) { console.error(e.message, erros); for (const c of b.contexts()) for (const p of c.pages()) await p.screenshot({path: path.join(OUT || os.tmpdir(), `falha-${PC ? 'pc' : 'celular'}.png`)}); process.exitCode = 1 }
+  } catch (e) { console.error(e.message, erros); for (const c of b.contexts()) for (const p of c.pages()) await p.screenshot({path: path.join(OUT || os.tmpdir(), `falha-${process.argv[2] || 'pc'}.png`)}); process.exitCode = 1 }
   finally { await b.close(); sim.kill() }
 })();

@@ -1,64 +1,64 @@
 <p align="center"><img src="assis_files/logo.png" alt="Assis Files" width="260"></p>
 
-<p align="center">Gerenciador de arquivos e editor para o Home Assistant, com backup, histórico e Git.<br>Em português, para o celular e para o computador.</p>
+<p align="center">File manager and editor for Home Assistant, with backups, history and Git.<br>In English and Portuguese, for phone and desktop.</p>
 
-<p align="center"><img src="docs/imagens/pc-lista.jpg" width="72%" alt="Lista de arquivos no computador"> <img src="docs/imagens/cel-lista.jpg" width="22%" alt="Lista de arquivos no celular"></p>
+<p align="center"><img src="docs/images/pc-lista.jpg" width="72%" alt="File list on desktop"> <img src="docs/images/cel-lista.jpg" width="22%" alt="File list on a phone"></p>
 
-> *Assis Files is a file manager and text editor app for Home Assistant, with automatic backups, version history and Git. The interface and docs are in Brazilian Portuguese only.*
+**English** · [Português](README.pt-BR.md)
 
-## O que ele faz
-- **Organiza:** árvore de pastas, barra de endereço, criar, renomear, copiar, mover, duplicar, compactar e extrair.
-- **Edita:** cores por linguagem, várias abas, localizar e substituir, e sugestões com as entidades da sua casa.
-- **Protege:** guarda a versão anterior antes de salvar, aponta erros de YAML, JSON e Python e avisa se outra pessoa mudou o arquivo.
-- **Avisa** quando o arquivo pede cuidado: senhas, chaves, bancos de dados e dados internos do Home Assistant.
-- **Volta no tempo:** compara e restaura versões de cada arquivo, com Git para a pasta inteira.
-- **Recupera:** o que você exclui vai para a lixeira.
-- **Transfere:** envia arquivos de qualquer tamanho, arrastando ou pelo celular, e baixa pastas em `.zip`.
-- **Procura** pelo nome ou pelo texto dentro dos arquivos.
-- **Google Drive:** envia e traz arquivos, se a integração já estiver no seu Home Assistant.
+## What it does
+- **Organizes:** folder tree, address bar, create, rename, copy, move, duplicate, compress and extract.
+- **Edits:** syntax colors, multiple tabs, find and replace, and suggestions with your own entities.
+- **Protects:** keeps the previous version before saving, points out YAML, JSON and Python errors, and warns you if someone else changed the file.
+- **Warns** when a file needs care: passwords, keys, databases and Home Assistant internal data.
+- **Goes back in time:** compares and restores versions of each file, with Git for the whole folder.
+- **Recovers:** what you delete goes to the trash.
+- **Transfers:** uploads files of any size, by dragging or from your phone, and downloads folders as `.zip`.
+- **Searches** by name or by text inside files.
+- **Google Drive:** sends and gets files, if the integration is already in your Home Assistant.
 
-## Instalar
-Clique no botão, confirme a adição do repositório no seu Home Assistant e toque em **Instalar**:
+## Install
+Click the button, confirm adding the repository to your Home Assistant and tap **Install**:
 
-[![Abrir o Assis Files no meu Home Assistant](https://my.home-assistant.io/badges/supervisor_app.svg)](https://my.home-assistant.io/redirect/supervisor_app/?app=af5f4f21_assis_files&repository_url=https%3A%2F%2Fgithub.com%2Fdevmatheusassis%2Fassis-files)
+[![Open Assis Files in my Home Assistant](https://my.home-assistant.io/badges/supervisor_app.svg)](https://my.home-assistant.io/redirect/supervisor_app/?app=af5f4f21_assis_files&repository_url=https%3A%2F%2Fgithub.com%2Fdevmatheusassis%2Fassis-files)
 
-Depois inicie o app e abra. Na primeira vez, ele oferece aparecer na **barra lateral** do Home Assistant.
+Then start the app and open it. The first time, it offers to appear in the Home Assistant **sidebar**. The language is in **Settings → Language**.
 
 <details>
-<summary>O botão não abriu? Instale manualmente</summary>
+<summary>Button didn’t work? Install manually</summary>
 
-1. Abra **Ajustes → Apps → Loja de apps** (em versões antigas, **Add-ons**).
-2. No menu **⋮ → Repositórios**, adicione `https://github.com/devmatheusassis/assis-files`.
-3. Procure por **Assis Files** e instale.
+1. Open **Settings → Apps → App store** (**Add-ons** in older versions).
+2. In the **⋮ → Repositories** menu, add `https://github.com/devmatheusassis/assis-files`.
+3. Search for **Assis Files** and install it.
 
-Ou use este botão, que só adiciona o repositório:
+Or use this button, which only adds the repository:
 
-[![Adicionar o repositório ao meu Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fdevmatheusassis%2Fassis-files)
+[![Add the repository to my Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fdevmatheusassis%2Fassis-files)
 </details>
 
-Precisa do Home Assistant OS, em computador amd64 ou aarch64.
+Requires Home Assistant OS, on amd64 or aarch64.
 
-## Telas
+## Screenshots
 
 | | |
 |---|---|
-| ![Editor com sugestões](docs/imagens/pc-editor.jpg) | ![Comparar mudanças](docs/imagens/pc-comparar.jpg) |
-| Editor com sugestões de entidades | O que mudou, lado a lado |
-| ![Erro de YAML](docs/imagens/pc-erro.jpg) | ![Controle de versão](docs/imagens/pc-git.jpg) |
-| Aviso de erro antes de salvar | Controle de versão com Git |
+| ![Editor with suggestions](docs/images/pc-editor.jpg) | ![Compare changes](docs/images/pc-comparar.jpg) |
+| Editor with entity suggestions | What changed, side by side |
+| ![YAML error](docs/images/pc-erro.jpg) | ![Version control](docs/images/pc-git.jpg) |
+| Error warning before saving | Version control with Git |
 
-<p align="center"><img src="docs/imagens/cel-inicio.jpg" width="24%" alt="Início no celular"> <img src="docs/imagens/cel-arvore.jpg" width="24%" alt="Árvore de pastas no celular"> <img src="docs/imagens/cel-editor.jpg" width="24%" alt="Editor no celular"> <img src="docs/imagens/cel-selecao.jpg" width="24%" alt="Seleção no celular"></p>
+<p align="center"><img src="docs/images/cel-inicio.jpg" width="24%" alt="Home on a phone"> <img src="docs/images/cel-arvore.jpg" width="24%" alt="Folder tree on a phone"> <img src="docs/images/cel-editor.jpg" width="24%" alt="Editor on a phone"> <img src="docs/images/cel-selecao.jpg" width="24%" alt="Selection on a phone"></p>
 
-As imagens são de uma casa fictícia, criada para os testes.
+The images show a fictional home, created for the tests.
 
-## Mais
-- [Como usar](assis_files/DOCS.md)
-- [Segurança e privacidade](SECURITY.md)
-- [Como contribuir](CONTRIBUTING.md)
-- [Relatar um problema](https://github.com/devmatheusassis/assis-files/issues)
+## More
+- [How to use](assis_files/DOCS.md)
+- [Security and privacy](SECURITY.md)
+- [Contributing](CONTRIBUTING.md)
+- [Report a problem](https://github.com/devmatheusassis/assis-files/issues)
 
-## Autor
-Desenvolvido por **Matheus Henrique de Assis** · [LinkedIn](https://www.linkedin.com/in/matheusdeassis)
+## Author
+Developed by **Matheus Henrique de Assis** · [LinkedIn](https://www.linkedin.com/in/matheusdeassis)
 
-## Licença
-[MIT](LICENSE). Os componentes de terceiros seguem as [próprias licenças](assis_files/web/vendor/LICENCAS.txt). Projeto independente, sem ligação com o Home Assistant ou o Google.
+## License
+[MIT](LICENSE). Third-party components follow [their own licenses](assis_files/web/vendor/LICENCAS.txt). Independent project, not affiliated with Home Assistant or Google.

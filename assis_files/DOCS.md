@@ -1,62 +1,66 @@
 # Assis Files
 
-Gerenciador de arquivos e editor para o Home Assistant.
+File manager and editor for Home Assistant.
 
-## Começar
-1. Inicie o app e abra.
-2. Aceite **Mostrar na barra lateral**, ou ligue depois em **Ajustes**.
-3. Em **Arquivos**, abra **homeassistant**: é a pasta de configuração do Home Assistant.
+[Português](https://github.com/devmatheusassis/assis-files/blob/main/assis_files/DOCS.pt-BR.md)
 
-## Arquivos
-- **Barra de endereço:** toque em uma pasta do caminho para abrir, ou na seta ao lado para ver as subpastas. Toque no lápis para digitar ou colar um caminho, como `/homeassistant/www`.
-- **Voltar, avançar e subir:** setas ao lado do caminho.
-- **Tamanho de tudo:** em **Ajustes**, mude a tela toda, só as letras, a letra do editor ou a altura da lista. Vale por aparelho.
-- **Selecionar vários:** no celular, segure um item. No computador, use a caixa ao lado do nome, `Ctrl` ou `Shift`.
-- **Copiar ou mover:** escolha a opção, abra a pasta de destino e toque em **Colar aqui**.
-- **Enviar:** botão **Novo**, ou arraste do computador para a lista.
-- **Itens ocultos** (nome começa com ponto): toque no olho, na árvore de pastas.
-- **Lixeira:** guarda o que foi excluído por 30 dias. Itens com mais de 1 GB são apagados de vez, com aviso.
+## Getting started
+1. Start the app and open it.
+2. Accept **Show in sidebar**, or turn it on later in **Settings**.
+3. In **Files**, open **homeassistant**: it is the Home Assistant configuration folder.
+
+**Language:** English or Portuguese, in **Settings → Language**. It applies to everyone who uses the app.
+
+## Files
+- **Address bar:** tap a folder in the path to open it, or the arrow next to it to see its subfolders. Tap the pencil to type or paste a path, such as `/homeassistant/www`.
+- **Back, forward and up:** arrows next to the path.
+- **Size of everything:** in **Settings**, change the whole screen, only the text, the editor text or the list height. It applies per device.
+- **Select several:** on a phone, hold an item. On a computer, use the box next to the name, `Ctrl` or `Shift`.
+- **Copy or move:** choose the option, open the destination folder and tap **Paste here**.
+- **Upload:** **New** button, or drag from your computer to the list.
+- **Hidden items** (names starting with a dot): tap the eye in the folder tree.
+- **Trash:** keeps deleted items for 30 days. Items over 1 GB are deleted permanently, with a warning.
 
 ## Editor
-- **Salvar:** botão ou `Ctrl+S`. A versão anterior vai para o **Histórico** do arquivo (relógio).
-- **Backup antes de salvar:** ligado de fábrica. Em **Ajustes** dá para também criar uma cópia `.bak` na mesma pasta.
-- **Erros:** o app confere YAML, JSON, Python, TOML e XML e pede confirmação antes de salvar com erro.
-- **Depois de mudar um YAML:** toque em **Verificar** e, se estiver certo, em **Recarregar o YAML**.
-- **Arquivos travados:** dados internos, bancos e chaves abrem só para leitura. **Liberar edição** destrava.
-- **Arquivos acima de 5 MB:** aparece só o final, para leitura.
+- **Save:** button or `Ctrl+S`. The previous version goes to the file’s **History** (clock).
+- **Back up before saving:** on by default. In **Settings** you can also create a `.bak` copy in the same folder.
+- **Errors:** the app checks YAML, JSON, Python, TOML and XML and asks before saving with an error.
+- **After changing a YAML file:** tap **Check** and, if it is valid, **Reload YAML**.
+- **Locked files:** internal data, databases and keys open read-only. **Unlock editing** unlocks them.
+- **Files over 5 MB:** only the end is shown, read-only.
 
-| Atalho | O que faz |
+| Shortcut | What it does |
 |---|---|
-| `Ctrl+S` | Salvar |
-| `Ctrl+F` | Localizar e substituir no arquivo |
-| `Ctrl+P` | Procurar um arquivo pelo nome |
-| `Ctrl+Shift+F` | Procurar texto nos arquivos |
-| `Ctrl+L` | Digitar um caminho |
-| `Alt+↑` | Subir uma pasta |
-| `F2`, `Delete` | Renomear ou excluir o item selecionado |
+| `Ctrl+S` | Save |
+| `Ctrl+F` | Find and replace in the file |
+| `Ctrl+P` | Find a file by name |
+| `Ctrl+Shift+F` | Search text in files |
+| `Ctrl+L` | Type a path |
+| `Alt+↑` | Go up one folder |
+| `F2`, `Delete` | Rename or delete the selected item |
 
-## Histórico e controle de versão
-- **Histórico:** automático, por arquivo. Guarda até 50 versões por 90 dias.
-- **Versões (Git):** para a pasta inteira, com uma descrição para cada gravação. Comece em **Versões → Começar nesta pasta**.
-- Na configuração, o app cria um `.gitignore` que deixa de fora `secrets.yaml`, `.storage`, bancos e registros. Se a pasta já tem um `.gitignore`, ele não é alterado.
-- Tudo fica no seu servidor. Para enviar ao GitHub, use o Git por um terminal, e só para repositório privado.
+## History and version control
+- **History:** automatic, per file. Keeps up to 50 versions for 90 days.
+- **Versions (Git):** for the whole folder, with a description for each commit. Start in **Versions → Start in this folder**.
+- In the configuration folder, the app creates a `.gitignore` that leaves out `secrets.yaml`, `.storage`, databases and logs. If the folder already has a `.gitignore`, it isn’t changed.
+- Everything stays on your server. To push to GitHub, use Git from a terminal, and only to a private repository.
 
 ## Google Drive
-Precisa da integração **Google Drive** do Home Assistant, a mesma dos backups. Se ela existir, aparece **Drive** no menu. Toque em **Ligar** para usar.
+Requires the Home Assistant **Google Drive** integration, the same one used for backups. If you have it, **Drive** appears in the menu. Tap **Turn on** to use it.
 
-- Os arquivos vão para a pasta **Assis Files** do seu Drive. Pastas são enviadas como `.zip`.
-- O Google só mostra o que foi enviado pelo Home Assistant e pelo Assis Files. O resto do seu Drive não aparece.
-- Os backups do Home Assistant aparecem, mas só podem ser apagados pela tela de backups dele.
+- Files go to the **Assis Files** folder in your Drive. Folders are sent as `.zip`.
+- Google only shows what was sent by Home Assistant and Assis Files. The rest of your Drive doesn’t appear.
+- Home Assistant backups appear, but can only be deleted from its backups page.
 
-## Segurança
-- Só administradores abrem o Assis Files, e só por dentro do Home Assistant.
-- O app lê e grava nas pastas de configuração, apps, dados dos apps, backup, mídia, compartilhada e certificados.
-- O histórico guarda cópias do que você edita, inclusive de `secrets.yaml`, e entra no backup do app. Proteja seus backups com senha. A lixeira não entra.
+## Security
+- Only administrators can open Assis Files, and only from inside Home Assistant.
+- The app reads and writes the configuration, apps, app data, backup, media, shared and certificates folders.
+- The history keeps copies of what you edit, including `secrets.yaml`, and is part of the app backup. Protect your backups with a password. The trash isn’t included.
 
-## Problemas comuns
-- **Drive não aparece:** confira se a integração Google Drive está ativa e recarregue a página.
-- **"O Google não aceita mais esta autorização":** reconecte a integração Google Drive no Home Assistant.
-- **Mudança não fez efeito:** verifique a configuração e recarregue o YAML. Mudanças em integrações pedem reiniciar o Home Assistant.
+## Common problems
+- **Drive doesn’t appear:** check that the Google Drive integration is active and reload the page.
+- **“Google no longer accepts this authorization”:** reconnect the Google Drive integration in Home Assistant.
+- **A change had no effect:** check the configuration and reload the YAML. Changes to integrations need a Home Assistant restart.
 
-## Autor
-Desenvolvido por Matheus Henrique de Assis · [LinkedIn](https://www.linkedin.com/in/matheusdeassis)
+## Author
+Developed by Matheus Henrique de Assis · [LinkedIn](https://www.linkedin.com/in/matheusdeassis)

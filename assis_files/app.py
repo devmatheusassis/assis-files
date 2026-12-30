@@ -19,8 +19,10 @@ from urllib.parse import quote
 
 from aiohttp import ClientError, ClientSession, ClientTimeout, web
 
+import idioma
 import tipos
 from drive import Drive
+from idioma import L, shown
 from versoes import TEMP, Fail, Git, Store
 
 HERE = Path(__file__).parent
@@ -36,9 +38,14 @@ CHUNK = 1024 * 1024
 UPLOAD_CHUNK = 8 * CHUNK
 log = logging.getLogger("assis_files")
 
-NAMES = {"homeassistant": ("Configuração", "Arquivos do Home Assistant"), "addons": ("Apps locais", "Apps criados por você"),
-         "addon_configs": ("Dados dos apps", "Configuração de cada app"), "share": ("Compartilhada", "Pasta comum entre os apps"),
-         "media": ("Mídia", "Fotos, músicas e vídeos"), "backup": ("Backups", "Cópias de segurança do sistema"), "ssl": ("Certificados", "Chaves e certificados")}
+# nome e explicação de cada pasta, em português e em inglês
+NAMES = {"homeassistant": (("Configuração", "Configuration"), ("Arquivos do Home Assistant", "Home Assistant files")),
+         "addons": (("Apps locais", "Local apps"), ("Apps criados por você", "Apps created by you")),
+         "addon_configs": (("Dados dos apps", "App data"), ("Configuração de cada app", "Configuration of each app")),
+         "share": (("Compartilhada", "Shared"), ("Pasta comum entre os apps", "Folder shared between apps")),
+         "media": (("Mídia", "Media"), ("Fotos, músicas e vídeos", "Photos, music and videos")),
+         "backup": (("Backups", "Backups"), ("Cópias de segurança do sistema", "System backups")),
+         "ssl": (("Certificados", "Certificates"), ("Chaves e certificados", "Keys and certificates"))}
 ROOTS = {n: (BASE / n) for n in NAMES if (BASE / n).is_dir()}
 REAL = [p.resolve() for p in ROOTS.values()]
 SAVING = threading.Lock()
@@ -48,10 +55,10 @@ SAVING = threading.Lock()
 def norm(v):
     """Caminho como a tela mostra: "homeassistant/pasta/arquivo"."""
     if not isinstance(v, str) or "\0" in v:
-        raise Fail("Caminho inválido.")
+        raise Fail(L("Caminho inválido.", "Invalid path."))
     parts = [p for p in v.split("/") if p not in ("", ".")]
     if not parts or ".." in parts or parts[0] not in ROOTS:
-        raise Fail("Esta pasta não existe ou está fora do alcance do Assis Files.", 404)
+        raise Fail(L("Esta pasta não existe ou está fora do alcance do Assis Files.", "This folder doesn’t exist or is out of reach for Assis Files."), 404)
     return "/".join(parts)
 
 
@@ -61,37 +68,37 @@ def real(v, follow=True, exist=True):
     p = ROOTS[root] / rest if rest else ROOTS[root]
     full = p.resolve() if follow or not rest else p.parent.resolve() / p.name
     if not any(full == r or r in full.parents for r in REAL):
-        raise Fail("Este link aponta para fora das pastas liberadas.", 403)
+        raise Fail(L("Este link aponta para fora das pastas liberadas.", "This link points outside the allowed folders."), 403)
     if exist and not os.path.lexists(full):
-        raise Fail("Não encontrei este item. Ele pode ter sido movido ou apagado.", 404)
+        raise Fail(L("Não encontrei este item. Ele pode ter sido movido ou apagado.", "Couldn’t find this item. It may have been moved or deleted."), 404)
     return full
 
 
 def item(v, exist=True):
     """Item que pode ser mudado: as pastas principais ficam de fora, e um link é tratado como link."""
     if "/" not in norm(v):
-        raise Fail("As pastas principais não podem ser alteradas.", 403)
+        raise Fail(L("As pastas principais não podem ser alteradas.", "The main folders can’t be changed."), 403)
     return real(v, follow=False, exist=exist)
 
 
 def folder(v):
     p = real(v)
     if not p.is_dir():
-        raise Fail("O destino não é uma pasta.")
+        raise Fail(L("O destino não é uma pasta.", "The destination isn’t a folder."))
     return p
 
 
 def good_name(n):
     n = n.strip() if isinstance(n, str) else ""
     if not n or n in (".", "..") or "/" in n or "\0" in n or n.startswith(TEMP) or len(n.encode("utf-8", "replace")) > 250 or any(ord(c) < 32 for c in n):
-        raise Fail("Nome inválido. Não use barra (/) nem nomes muito longos.")
+        raise Fail(L("Nome inválido. Não use barra (/) nem nomes muito longos.", "Invalid name. Don’t use a slash (/) or very long names."))
     return n
 
 
 def paths_of(d):
     ps = d.get("paths")
     if not isinstance(ps, list) or not ps or len(ps) > 5000:
-        raise Fail("Escolha pelo menos um item.")
+        raise Fail(L("Escolha pelo menos um item.", "Choose at least one item."))
     ps = sorted({norm(p) for p in ps})
     return [p for p in ps if not any(p.startswith(o + "/") for o in ps)]
 
@@ -165,7 +172,7 @@ async def run(q, label, fn):
         try:
             return await (fn(job) if asyncio.iscoroutinefunction(fn) else asyncio.to_thread(fn, job))
         except Stopped:
-            raise Fail("Cancelado.", 409, need="cancelled") from None
+            raise Fail(L("Cancelado.", "Cancelled."), 409, need="cancelled") from None
         finally:
             job.ended = time.time()
     job.task = asyncio.create_task(go())
@@ -203,14 +210,14 @@ def copy_any(src, dst, job):
 def need_space(d, size):
     free = shutil.disk_usage(d).free
     if free < size + 50_000_000:
-        raise Fail(f"Falta espaço no disco: precisa de {size // 1_000_000 + 1} MB e há {free // 1_000_000} MB livres.", 507)
+        raise Fail(L(f"Falta espaço no disco: precisa de {size // 1_000_000 + 1} MB e há {free // 1_000_000} MB livres.", f"Not enough disk space: {size // 1_000_000 + 1} MB needed, {free // 1_000_000} MB free."), 507)
 
 
 def conflict(d, names, mode):
     if mode not in ("ask", "keep", "replace"):
-        raise Fail("Pedido inválido.")
+        raise Fail(L("Pedido inválido.", "Invalid request."))
     if mode == "ask" and (dup := [n for n in names if os.path.lexists(d / n)]):
-        raise Fail(f"“{dup[0]}” já existe nesta pasta." if len(dup) == 1 else f"{len(dup)} itens já existem nesta pasta.", 409, need="conflict", names=dup[:50])
+        raise Fail(L(f"“{dup[0]}” já existe nesta pasta.", f"“{dup[0]}” already exists in this folder.") if len(dup) == 1 else L(f"{len(dup)} itens já existem nesta pasta.", f"{len(dup)} items already exist in this folder."), 409, need="conflict", names=dup[:50])
 
 
 def put_away(store, vpath, p, user):
@@ -237,7 +244,7 @@ def transfer(store, d, user, job):
     items = [(v, item(v)) for v in paths_of(d)]
     for v, p in items:
         if is_dir(p) and (dest == p or p in dest.parents):
-            raise Fail(f"Não dá para colocar “{p.name}” dentro dela mesma.")
+            raise Fail(L(f"Não dá para colocar “{p.name}” dentro dela mesma.", f"“{p.name}” can’t be placed inside itself."))
     if move:
         items = [(v, p) for v, p in items if p.parent != dest]
     elif all(p.parent == dest for _, p in items):
@@ -305,7 +312,7 @@ def unpack(store, d, user, job):
     vdir, dest, n = vpath.rpartition("/")[0], real(vpath.rpartition("/")[0]), src.name.lower()
     ext = next((e for e in sorted(tipos.PACKS, key=len, reverse=True) if n.endswith(e)), None)
     if not ext:
-        raise Fail("Este formato não pode ser extraído aqui.")
+        raise Fail(L("Este formato não pode ser extraído aqui.", "This format can’t be extracted here."))
     with store.temp(dest) as tmp:
         tmp.mkdir()
         try:
@@ -317,19 +324,19 @@ def unpack(store, d, user, job):
                     for i in infos:
                         out = (tmp / i.filename).resolve()
                         if tmp.resolve() not in (out, *out.parents):
-                            raise Fail("O pacote tem caminhos que saem da pasta. Nada foi extraído.")
+                            raise Fail(L("O pacote tem caminhos que saem da pasta. Nada foi extraído.", "The archive has paths that leave the folder. Nothing was extracted."))
                         if i.is_dir():
                             out.mkdir(parents=True, exist_ok=True)
                             continue
                         if i.flag_bits & 1:
-                            raise Fail("Este pacote tem senha. Extraia no computador.")
+                            raise Fail(L("Este pacote tem senha. Extraia no computador.", "This archive has a password. Extract it on a computer."))
                         out.parent.mkdir(parents=True, exist_ok=True)
                         with z.open(i) as a, open(out, "wb") as b:
                             left = i.file_size
                             while data := a.read(CHUNK):
                                 left -= len(data)
                                 if left < 0:
-                                    raise Fail("O pacote está corrompido. Nada foi extraído.")
+                                    raise Fail(L("O pacote está corrompido. Nada foi extraído.", "The archive is corrupted. Nothing was extracted."))
                                 b.write(data)
                                 job.add(len(data))
             else:
@@ -340,10 +347,10 @@ def unpack(store, d, user, job):
                         try:
                             t.extract(m, tmp, filter="data")
                         except tarfile.FilterError as e:
-                            raise Fail("O pacote tem caminhos ou links que saem da pasta. Nada foi extraído.") from e
+                            raise Fail(L("O pacote tem caminhos ou links que saem da pasta. Nada foi extraído.", "The archive has paths or links that leave the folder. Nothing was extracted.")) from e
                         job.add(m.size)
         except (zipfile.BadZipFile, tarfile.TarError, EOFError, NotImplementedError, zipfile.zlib.error) as e:
-            raise Fail("O pacote está corrompido ou usa um formato sem suporte. Nada foi extraído.") from e
+            raise Fail(L("O pacote está corrompido ou usa um formato sem suporte. Nada foi extraído.", "The archive is corrupted or uses an unsupported format. Nothing was extracted.")) from e
         new = settle(store, tmp, vdir, dest, src.name[:-len(ext)] or "extraído", "keep", user)
         os.chmod(real(new), 0o755)
     store.note(user, "extraiu", vpath)
@@ -386,9 +393,9 @@ def read(d):
     v = norm(d.get("path"))
     p = real(v)
     if p.is_dir():
-        raise Fail("Isto é uma pasta.")
+        raise Fail(L("Isto é uma pasta.", "This is a folder."))
     if not p.is_file():
-        raise Fail("Este item não é um arquivo comum e não pode ser aberto.")
+        raise Fail(L("Este item não é um arquivo comum e não pode ser aberto.", "This item isn’t a regular file and can’t be opened."))
     out = about(v, p)
     big = out["size"] > EDIT_MAX
     if out["cat"] in ("imagem", "audio", "video", "pdf") and not d.get("text"):
@@ -427,28 +434,28 @@ def save(store, d, user):
     v = norm(d.get("path"))
     p, text = real(v, exist=False), d.get("text")
     if "/" not in v or p.is_dir() or not isinstance(text, str):
-        raise Fail("Pedido inválido.")
+        raise Fail(L("Pedido inválido.", "Invalid request."))
     if not p.parent.is_dir():
-        raise Fail("A pasta deste arquivo não existe mais.", 404)
+        raise Fail(L("A pasta deste arquivo não existe mais.", "This file’s folder no longer exists."), 404)
     enc = d.get("enc") if d.get("enc") in ("utf-8", "utf-8-sig", "utf-16", "latin-1") else "utf-8"
     text = text.replace("\r\n", "\n")
     problems = tipos.check(v, text)
     bad = next((x for x in problems if x["sev"] == "error"), None)
     if bad and not d.get("unchecked"):
-        raise Fail(f"Linha {bad['line']}: {bad['msg']}", 409, need="invalid", line=bad["line"], col=bad["col"])
+        raise Fail(L(f"Linha {bad['line']}: {bad['msg']}", f"Line {bad['line']}: {bad['msg']}"), 409, need="invalid", line=bad["line"], col=bad["col"])
     if d.get("eol") == "crlf":
         text = text.replace("\n", "\r\n")
     try:
         raw = text.encode(enc)
     except UnicodeEncodeError as e:
-        raise Fail("Há caracteres que a codificação antiga deste arquivo não aceita.", 409, need="utf8") from e
+        raise Fail(L("Há caracteres que a codificação antiga deste arquivo não aceita.", "Some characters aren’t supported by this file’s old encoding."), 409, need="utf8") from e
     with SAVING:
         exists = p.is_file()
         if not d.get("force"):
             if exists and etag(p.stat()) != d.get("etag"):
-                raise Fail("Este arquivo mudou no disco depois que você abriu." if d.get("etag") else "Já existe um arquivo com este nome.", 409, need="changed")
+                raise Fail(L("Este arquivo mudou no disco depois que você abriu.", "This file changed on disk after you opened it.") if d.get("etag") else L("Já existe um arquivo com este nome.", "A file with this name already exists."), 409, need="changed")
             if not exists and d.get("etag"):
-                raise Fail("Este arquivo foi apagado ou movido depois que você abriu.", 409, need="gone")
+                raise Fail(L("Este arquivo foi apagado ou movido depois que você abriu.", "This file was deleted or moved after you opened it."), 409, need="gone")
         kept = False
         if exists and d.get("backup", store.settings["backup"]):
             try:
@@ -456,7 +463,7 @@ def save(store, d, user):
                 if store.settings["side"]:
                     copy_file(p, free_name(p.parent, f"{p.name}.{time.strftime('%Y%m%d-%H%M%S')}.bak"), Job(""))
             except OSError as e:
-                raise Fail("Não foi possível guardar o backup, então nada foi salvo. Confira o espaço no disco.", 507) from e
+                raise Fail(L("Não foi possível guardar o backup, então nada foi salvo. Confira o espaço no disco.", "The backup couldn’t be made, so nothing was saved. Check the disk space."), 507) from e
         write(store, p, raw)
         store.note(user, "editou" if exists else "criou", v)
         return {**about(v, p), "kept": kept, "problems": problems}
@@ -465,7 +472,7 @@ def save(store, d, user):
 def restore_text(store, v, raw, user, why):
     p = real(v, exist=False)
     if p.is_dir():
-        raise Fail("Há uma pasta com este nome.")
+        raise Fail(L("Há uma pasta com este nome.", "There is a folder with this name."))
     p.parent.mkdir(parents=True, exist_ok=True)
     with SAVING:
         store.keep(v, p, user, "antes de restaurar")
@@ -477,7 +484,7 @@ def restore_text(store, v, raw, user, why):
 def search(d, job):
     top, v, text = real(d.get("path")), norm(d.get("path")), str(d.get("q") or "")[:200]
     if not text.strip():
-        raise Fail("Digite o que procurar.")
+        raise Fail(L("Digite o que procurar.", "Type what to search for."))
     case, hidden = bool(d.get("case")), bool(d.get("hidden"))
     fold = (lambda s: s) if case else str.lower
     want, start = fold(text), time.time()
@@ -544,7 +551,7 @@ def api(path):
         async def handler(q):
             d = await q.json()
             if not isinstance(d, dict):
-                raise Fail("Pedido inválido.")
+                raise Fail(L("Pedido inválido.", "Invalid request."))
             out = await fn(q, d, q.app["store"])
             return out if isinstance(out, web.StreamResponse) else web.json_response(out or {})
         r.post("/api/" + path)(handler)
@@ -554,7 +561,7 @@ def api(path):
 
 @api("state")
 async def state(q, d, s):
-    return {"version": VERSION, "settings": s.settings, "favs": s.d["favs"], "roots": [{"path": n, "name": NAMES[n][0], "note": NAMES[n][1]} for n in ROOTS],
+    return {"version": VERSION, "settings": s.settings, "favs": s.d["favs"], "roots": [{"path": n, "name": L(*NAMES[n][0]), "note": L(*NAMES[n][1])} for n in ROOTS],
             "drive": bool(q.app["drive"].accounts()), "user": who(q), "packs": tipos.PACKS, "chunk": UPLOAD_CHUNK}
 
 
@@ -562,7 +569,7 @@ async def state(q, d, s):
 async def job_state(q, d, s):
     j = q.app["jobs"].get(d.get("id"))
     if not j:
-        raise Fail("Esta tarefa não existe mais.", 404)
+        raise Fail(L("Esta tarefa não existe mais.", "This task no longer exists."), 404)
     if d.get("stop"):
         j.stop = True
     await asyncio.wait({j.task}, timeout=0.8)
@@ -596,7 +603,7 @@ async def info(q, d, s):
             out.update(path=v, time=st.st_mtime, mode=oct(st.st_mode & 0o7777)[2:], dir=is_dir(p), warn=tipos.warn(v, is_dir(p)), link=os.readlink(p) if p.is_symlink() else None,
                        versions=len(s.versions(v)))
         return out
-    return await run(q, "Calculando o tamanho", go)
+    return await run(q, L("Calculando o tamanho", "Calculating size"), go)
 
 
 @api("disk")
@@ -635,7 +642,7 @@ async def create(q, d, s):
         else:
             p.touch(exist_ok=False)
     except FileExistsError as e:
-        raise Fail(f"“{name}” já existe nesta pasta.", 409) from e
+        raise Fail(L(f"“{name}” já existe nesta pasta.", f"“{name}” already exists in this folder."), 409) from e
     s.note(who(q), "criou", f"{vdir}/{name}")
     return {"path": f"{vdir}/{name}"}
 
@@ -645,7 +652,7 @@ async def rename(q, d, s):
     v, p, name = norm(d.get("path")), item(d.get("path")), good_name(d.get("name"))
     dst, new = p.parent / name, f"{norm(d['path']).rpartition('/')[0]}/{name}"
     if os.path.lexists(dst) and not (p.name.lower() == name.lower() and os.path.samefile(p, dst)):
-        raise Fail(f"“{name}” já existe nesta pasta.", 409)
+        raise Fail(L(f"“{name}” já existe nesta pasta.", f"“{name}” already exists in this folder."), 409)
     os.rename(p, dst)
     s.moved(v, new)
     s.note(who(q), "renomeou", f"{v} → {name}")
@@ -655,7 +662,7 @@ async def rename(q, d, s):
 @api("transfer")
 async def transfer_api(q, d, s):
     user = who(q)
-    return await run(q, "Movendo" if d.get("move") else "Copiando", lambda job: transfer(s, d, user, job))
+    return await run(q, L("Movendo", "Moving") if d.get("move") else L("Copiando", "Copying"), lambda job: transfer(s, d, user, job))
 
 
 @api("delete")
@@ -665,7 +672,7 @@ async def delete(q, d, s):
     def go(job):
         sizes = [size_of(p, job) for _, p in items]
         if not forever and sum(sizes) > 1_000_000_000:
-            raise Fail("É grande demais para a lixeira (mais de 1 GB).", 409, need="permanent")
+            raise Fail(L("É grande demais para a lixeira (mais de 1 GB).", "It’s too large for the trash (over 1 GB)."), 409, need="permanent")
         for (v, p), size in zip(items, sizes):
             job.check()
             if forever:
@@ -674,7 +681,7 @@ async def delete(q, d, s):
                 s.discard(v, p, size, user)
             s.note(user, "apagou de vez" if forever else "apagou", v)
         return {"count": len(items)}
-    return await run(q, "Excluindo", go)
+    return await run(q, L("Excluindo", "Deleting"), go)
 
 
 @api("trash")
@@ -699,7 +706,7 @@ async def trash_restore(q, d, s):
         s.purge(x["id"])
         s.note(user, "recuperou", new)
         return {"path": new}
-    return await run(q, "Recuperando", go)
+    return await run(q, L("Recuperando", "Recovering"), go)
 
 
 @api("trash/purge")
@@ -710,8 +717,8 @@ async def trash_purge(q, d, s):
         for i in ids:
             job.check()
             s.purge(i)
-        s.note(who(q), "esvaziou a lixeira" if d.get("all") else "apagou da lixeira", f"{len(ids)} itens")
-    return await run(q, "Apagando de vez", go)
+        s.note(who(q), "esvaziou a lixeira" if d.get("all") else "apagou da lixeira", L(f"{len(ids)} itens", f"{len(ids)} items"))
+    return await run(q, L("Apagando de vez", "Deleting permanently"), go)
 
 
 @api("zip")
@@ -727,18 +734,18 @@ async def make_zip(q, d, s):
             new = settle(s, tmp, vdir, dest, name if name.lower().endswith(".zip") else name + ".zip", "keep", user)
         s.note(user, "compactou", new)
         return {"path": new}
-    return await run(q, "Compactando", go)
+    return await run(q, L("Compactando", "Compressing"), go)
 
 
 @api("unzip")
 async def unzip(q, d, s):
     user = who(q)
-    return await run(q, "Extraindo", lambda job: unpack(s, d, user, job))
+    return await run(q, L("Extraindo", "Extracting"), lambda job: unpack(s, d, user, job))
 
 
 @api("search")
 async def search_api(q, d, s):
-    return await run(q, "Procurando", lambda job: search(d, job))
+    return await run(q, L("Procurando", "Searching"), lambda job: search(d, job))
 
 
 # envio em pedaços: passa pelos limites de tamanho dos acessos remotos e continua depois de uma queda
@@ -748,17 +755,17 @@ async def upload_begin(q, d, s):
     size, vdir, mode = int(d.get("size", 0)), norm(d.get("dir")), d.get("mode", "ask")
     top = folder(vdir)
     if size < 0:
-        raise Fail("Pedido inválido.")
+        raise Fail(L("Pedido inválido.", "Invalid request."))
     need_space(top, size)
     vdir = "/".join([vdir, *rel[:-1]])
     dest = real(vdir, exist=False)
     conflict(dest, rel[-1:], mode)
     if mode == "replace" and is_dir(dest / rel[-1]):
-        raise Fail(f"“{rel[-1]}” é uma pasta. Ela não pode ser trocada por um arquivo.")
+        raise Fail(L(f"“{rel[-1]}” é uma pasta. Ela não pode ser trocada por um arquivo.", f"“{rel[-1]}” is a folder. It can’t be replaced by a file."))
     try:
         dest.mkdir(parents=True, exist_ok=True)
     except (FileExistsError, NotADirectoryError) as e:
-        raise Fail(f"Já existe um arquivo com o nome da pasta “{rel[-2]}”.") from e
+        raise Fail(L(f"Já existe um arquivo com o nome da pasta “{rel[-2]}”.", f"A file already has the name of the folder “{rel[-2]}”.")) from e
     u = {"tmp": s.temp_new(dest), "dest": dest, "vdir": vdir, "name": rel[-1], "size": size, "mode": mode, "seen": time.time(), "busy": False}
     u["tmp"].touch()
     uid = secrets.token_hex(12)
@@ -770,17 +777,17 @@ async def upload_begin(q, d, s):
 async def upload_part(q):
     u = q.app["uploads"].get(q.match_info["id"])
     if not u:
-        raise Fail("Este envio expirou. Comece de novo.", 404)
+        raise Fail(L("Este envio expirou. Comece de novo.", "This upload expired. Start again."), 404)
     have = u["tmp"].stat().st_size
     if u["busy"] or int(q.match_info["offset"]) != have:
-        return web.json_response({"error": "Fora de ordem.", "have": have}, status=409)
+        return web.json_response({"error": L("Fora de ordem.", "Out of order."), "have": have}, status=409)
     u["busy"] = True
     try:
         with open(u["tmp"], "ab") as f:
             async for data in q.content.iter_chunked(CHUNK):
                 have += len(data)
                 if have > u["size"]:
-                    raise Fail("O arquivo mudou durante o envio. Tente de novo.")
+                    raise Fail(L("O arquivo mudou durante o envio. Tente de novo.", "The file changed during the upload. Try again."))
                 await asyncio.to_thread(f.write, data)
     finally:
         u["busy"], u["seen"] = False, time.time()
@@ -791,12 +798,12 @@ async def upload_part(q):
 async def upload_end(q, d, s):
     u = q.app["uploads"].pop(d.get("id"), None)
     if not u:
-        raise Fail("Este envio expirou. Comece de novo.", 404)
+        raise Fail(L("Este envio expirou. Comece de novo.", "This upload expired. Start again."), 404)
     try:
         if d.get("cancel"):
             return {}
         if u["tmp"].stat().st_size != u["size"]:
-            raise Fail("O arquivo chegou incompleto. Tente de novo.")
+            raise Fail(L("O arquivo chegou incompleto. Tente de novo.", "The file arrived incomplete. Try again."))
         new = await asyncio.to_thread(settle, s, u["tmp"], u["vdir"], u["dest"], u["name"], u["mode"], who(q))
         s.note(who(q), "enviou", new)
         return {"path": new, "warn": tipos.warn(new)}
@@ -810,7 +817,7 @@ def unpack_ref(q):
         ref = q.match_info["ref"]
         return json.loads(base64.urlsafe_b64decode(ref + "=" * (-len(ref) % 4)))
     except ValueError as e:
-        raise Fail("Endereço inválido.") from e
+        raise Fail(L("Endereço inválido.", "Invalid address.")) from e
 
 
 def attach(name):
@@ -855,10 +862,10 @@ async def ticket(q, d, s):
 async def download(q):
     s = q.app["store"]
     if q.match_info["id"] not in q.app["tickets"]:
-        raise Fail("Este link expirou. Peça para baixar de novo.", 404)
+        raise Fail(L("Este link expirou. Peça para baixar de novo.", "This link expired. Start the download again."), 404)
     ps = q.app["tickets"][q.match_info["id"]][1]
     items = [real(p, follow=len(ps) == 1) for p in ps]
-    s.note(who(q), "baixou", ps[0] + (f" e mais {len(ps) - 1}" if len(ps) > 1 else ""))
+    s.note(who(q), "baixou", ps[0] + (L(f" e mais {len(ps) - 1}", f" and {len(ps) - 1} more") if len(ps) > 1 else ""))
     if len(items) == 1 and items[0].is_file():
         return web.FileResponse(items[0], headers={**attach(ps[0].rpartition("/")[2]), "Content-Type": "application/octet-stream"})
     name = ps[0].rpartition("/")[2] if len(ps) == 1 else "arquivos"
@@ -881,7 +888,7 @@ async def raw(q):
     p = real(unpack_ref(q))
     mime = MIME.get(p.suffix[1:].lower())
     if not mime or not p.is_file():
-        raise Fail("Este arquivo não tem visualização.")
+        raise Fail(L("Este arquivo não tem visualização.", "This file has no preview."))
     head = {"Content-Type": mime, "X-Content-Type-Options": "nosniff", "Cache-Control": "no-cache"}
     if mime != "application/pdf":  # um SVG pode trazer código: aberto direto, ele não roda
         head["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; media-src 'self'; sandbox"
@@ -902,7 +909,7 @@ async def versions(q, d, s):
     if g:
         with contextlib.suppress(Fail):
             log_ = await asyncio.to_thread(g.log, rel)
-    return {"versions": s.versions(v), "commits": log_}
+    return {"versions": [{**x, "why": shown(x["why"])} for x in s.versions(v)], "commits": log_}
 
 
 @api("version")
@@ -915,7 +922,7 @@ async def version(q, d, s):
 async def version_keep(q, d, s):
     v = norm(d.get("path"))
     if not await asyncio.to_thread(s.keep, v, real(v), who(q), "guardada por você"):
-        raise Fail("Este arquivo é grande demais para o histórico (mais de 20 MB).")
+        raise Fail(L("Este arquivo é grande demais para o histórico (mais de 20 MB).", "This file is too large for the history (over 20 MB)."))
 
 
 @api("version/restore")
@@ -948,13 +955,13 @@ def find_repo(v):
 def repo(d):
     g, _ = find_repo(d.get("repo"))
     if not g or g.base != norm(d.get("repo")):
-        raise Fail("Esta pasta não tem controle de versão.", 404)
+        raise Fail(L("Esta pasta não tem controle de versão.", "This folder has no version control."), 404)
     return g
 
 
 def rel_path(v):
     if not isinstance(v, str) or not v or v.startswith("/") or ".." in v.split("/") or "\0" in v:
-        raise Fail("Caminho inválido.")
+        raise Fail(L("Caminho inválido.", "Invalid path."))
     return v
 
 
@@ -979,7 +986,7 @@ async def git_repos(q, d, s):
 async def git_init(q, d, s):
     v, p = norm(d.get("path")), folder(d.get("path"))
     if (p / ".git").exists():
-        raise Fail("Esta pasta já tem controle de versão.")
+        raise Fail(L("Esta pasta já tem controle de versão.", "This folder already has version control."))
     await asyncio.to_thread(Git(p).init, v == "homeassistant")
     s.note(who(q), "ligou o Git em", v)
     return {"repo": v}
@@ -1002,12 +1009,12 @@ async def git_commit(q, d, s):
     g, msg, user = repo(d), str(d.get("msg") or "").strip()[:2000], who(q)
     ps = [rel_path(p) for p in d.get("paths") or []]
     if not ps or not msg:
-        raise Fail("Marque os arquivos e escreva o que mudou.")
+        raise Fail(L("Marque os arquivos e escreva o que mudou.", "Select the files and write what changed."))
 
     def go(job):
         g.commit(ps, msg, user)
         s.note(user, "gravou no Git", f"{g.base}: {msg[:80]}")
-    return await run(q, "Gravando", go)
+    return await run(q, L("Gravando", "Committing"), go)
 
 
 @api("git/show")
@@ -1025,7 +1032,7 @@ async def git_diff(q, d, s):
     else:
         p = real(f"{g.base}/{path}", exist=False)
         if p.is_file() and p.stat().st_size > EDIT_MAX:
-            raise Fail("Este arquivo é grande demais para comparar.")
+            raise Fail(L("Este arquivo é grande demais para comparar.", "This file is too large to compare."))
         before = text_of(await asyncio.to_thread(g.blob, "HEAD", path) if g.head() else None)
         after = text_of(p.read_bytes() if p.is_file() else None)
     return {"before": before, "after": after}
@@ -1036,7 +1043,7 @@ async def git_restore(q, d, s):
     g, path = repo(d), rel_path(d.get("path"))
     data = await asyncio.to_thread(g.blob, d.get("commit") or "HEAD", path)
     if data is None:
-        raise Fail("O arquivo não existia nesta versão.")
+        raise Fail(L("O arquivo não existia nesta versão.", "The file didn’t exist in this version."))
     return await asyncio.to_thread(restore_text, s, f"{g.base}/{path}", data, who(q), "restaurou do Git")
 
 
@@ -1047,7 +1054,7 @@ async def ask(app, method, path, body=None, timeout=20):
             data = await a.json(content_type=None) if a.content_length != 0 else None
             return a.status, data
     except (ClientError, OSError, asyncio.TimeoutError, ValueError) as e:
-        raise Fail("O Home Assistant não respondeu.", 502) from e
+        raise Fail(L("O Home Assistant não respondeu.", "Home Assistant didn’t respond."), 502) from e
 
 
 @api("system")
@@ -1056,7 +1063,7 @@ async def system(q, d, s):
     if isinstance(d.get("sidebar"), bool):
         st, _ = await ask(q.app, "POST", "/addons/self/options", {"ingress_panel": d["sidebar"]})
         if st != 200:
-            raise Fail("O Supervisor não deixou mudar a barra lateral. Use a página do app no Home Assistant.", 502)
+            raise Fail(L("O Supervisor não deixou mudar a barra lateral. Use a página do app no Home Assistant.", "The Supervisor didn’t allow changing the sidebar. Use the app’s page in Home Assistant."), 502)
     try:
         st, j = await ask(q.app, "GET", "/addons/self/info")
         return {"sidebar": j["data"]["ingress_panel"] if st == 200 else None}
@@ -1069,9 +1076,9 @@ async def ha_check(q, d, s):
     async def go(job):
         st, j = await ask(q.app, "POST", "/core/api/config/core/check_config", timeout=300)
         if st != 200 or not isinstance(j, dict):
-            raise Fail(f"O Home Assistant não conseguiu verificar (erro {st}).", 502)
+            raise Fail(L(f"O Home Assistant não conseguiu verificar (erro {st}).", f"Home Assistant couldn’t run the check (error {st})."), 502)
         return {"ok": j.get("result") == "valid", "errors": j.get("errors") or "", "warnings": j.get("warnings") or ""}
-    return await run(q, "Verificando a configuração", go)
+    return await run(q, L("Verificando a configuração", "Checking configuration"), go)
 
 
 @api("ha/reload")
@@ -1079,9 +1086,9 @@ async def ha_reload(q, d, s):
     async def go(job):
         st, _ = await ask(q.app, "POST", "/core/api/services/homeassistant/reload_all", {}, timeout=120)
         if st != 200:
-            raise Fail("O Home Assistant não recarregou. Verifique a configuração.", 502)
+            raise Fail(L("O Home Assistant não recarregou. Verifique a configuração.", "Home Assistant didn’t reload. Check the configuration."), 502)
         s.note(who(q), "recarregou o YAML", "Home Assistant")
-    return await run(q, "Recarregando", go)
+    return await run(q, L("Recarregando", "Reloading"), go)
 
 
 @api("ha/words")
@@ -1091,7 +1098,7 @@ async def ha_words(q, d, s):
     if time.time() - c.get("at", 0) > 60:
         (a, states), (b, acts) = await asyncio.gather(ask(q.app, "GET", "/core/api/states"), ask(q.app, "GET", "/core/api/services"))
         if a != 200 or b != 200:
-            raise Fail("Não consegui ler as entidades.", 502)
+            raise Fail(L("Não consegui ler as entidades.", "Couldn’t read the entities."), 502)
         c.update(at=time.time(), entities=[[x["entity_id"], str(x["attributes"].get("friendly_name") or "")] for x in states],
                  actions=[f"{x['domain']}.{n}" for x in acts for n in x["services"]])
     return {"entities": c["entities"], "actions": c["actions"]}
@@ -1100,7 +1107,7 @@ async def ha_words(q, d, s):
 # ---------- Google Drive ----------
 def drive_on(q):
     if not q.app["store"].settings["drive"]:
-        raise Fail("O Google Drive não está ligado no Assis Files.", 403)
+        raise Fail(L("O Google Drive não está ligado no Assis Files.", "Google Drive isn’t turned on in Assis Files."), 403)
     return q.app["drive"]
 
 
@@ -1122,22 +1129,22 @@ async def drive_send(q, d, s):
     async def go(job):
         parent = await dr.home(acc)
         for v, p in items:
-            job.label, name = f"Enviando {p.name}", v.rpartition("/")[2]
+            job.label, name = L(f"Enviando {p.name}", f"Sending {p.name}"), v.rpartition("/")[2]
             if p.is_dir():
                 need_space(s.tmp, await asyncio.to_thread(size_of, p, job))
                 with s.temp(s.tmp) as tmp:
                     def pack():
                         with open(tmp, "xb") as f:
                             zip_into(f, [p], job)
-                    job.label, job.pos = f"Compactando {p.name}", 0
+                    job.label, job.pos = L(f"Compactando {p.name}", f"Compressing {p.name}"), 0
                     await asyncio.to_thread(pack)
-                    job.label = f"Enviando {p.name}.zip"
+                    job.label = L(f"Enviando {p.name}.zip", f"Sending {p.name}.zip")
                     await dr.upload(acc, tmp, name + ".zip", parent, job)
             else:
                 await dr.upload(acc, p, name, parent, job)
             s.note(user, "enviou ao Drive", v)
         return {"count": len(items)}
-    return await run(q, "Enviando ao Google Drive", go)
+    return await run(q, L("Enviando ao Google Drive", "Sending to Google Drive"), go)
 
 
 @api("drive/get")
@@ -1147,9 +1154,9 @@ async def drive_get(q, d, s):
     async def go(job):
         meta = await dr.meta(d.get("acc"), d.get("id"))
         if meta["mimeType"].startswith("application/vnd.google-apps"):
-            raise Fail("Este item não pode ser baixado para cá.")
+            raise Fail(L("Este item não pode ser baixado para cá.", "This item can’t be downloaded here."))
         name = good_name(meta["name"].replace("/", "-"))
-        job.label = f"Baixando {name}"
+        job.label = L(f"Baixando {name}", f"Downloading {name}")
         conflict(dest, [name], mode)
         need_space(dest, int(meta.get("size", 0)))
         with s.temp(dest) as tmp:
@@ -1157,7 +1164,7 @@ async def drive_get(q, d, s):
             new = await asyncio.to_thread(settle, s, tmp, vdir, dest, name, mode, user)
         s.note(user, "trouxe do Drive", new)
         return {"path": new}
-    return await run(q, "Baixando do Google Drive", go)
+    return await run(q, L("Baixando do Google Drive", "Downloading from Google Drive"), go)
 
 
 @api("drive/trash")
@@ -1167,7 +1174,7 @@ async def drive_trash(q, d, s):
 
 
 # ---------- ajustes ----------
-RULES = {"theme": lambda v: v in ("auto", "grafite", "preto", "floresta", "claro"), "keep": lambda v: v in (10, 50, 200), "days": lambda v: v in (0, 30, 90, 365),
+RULES = {"theme": lambda v: v in ("auto", "grafite", "preto", "floresta", "claro"), "lang": lambda v: v in idioma.LANGS, "keep": lambda v: v in (10, 50, 200), "days": lambda v: v in (0, 30, 90, 365),
          "trash_days": lambda v: v in (1, 7, 30, 90), **{k: lambda v: isinstance(v, bool) for k in ("backup", "side", "review", "hidden", "drive")}}
 
 
@@ -1178,6 +1185,7 @@ async def settings(q, d, s):
             s.settings[k] = v
             if k in ("backup", "drive"):
                 s.note(who(q), "ligou" if v else "desligou", {"backup": "backup antes de salvar", "drive": "Google Drive"}[k])
+    idioma.use(s.settings["lang"])
     s.save()
     return s.settings
 
@@ -1193,7 +1201,7 @@ async def fav(q, d, s):
 
 @api("log")
 async def activity(q, d, s):
-    return {"items": s.q("SELECT * FROM log ORDER BY id DESC LIMIT 200")}
+    return {"items": [{**x, "act": shown(x["act"]), "path": shown(x["path"])} for x in s.q("SELECT * FROM log ORDER BY id DESC LIMIT 200")]}
 
 
 # ---------- servidor ----------
@@ -1206,18 +1214,21 @@ async def index(q):
     return web.Response(text=INDEX, content_type="text/html", headers={"Cache-Control": "no-store", "Content-Security-Policy": CSP, "Referrer-Policy": "no-referrer"})
 
 
-ERRNO = {errno.EACCES: "Sem permissão para mexer neste item.", errno.EPERM: "Sem permissão para mexer neste item.", errno.EROFS: "Esta pasta é só para leitura.", errno.ENOSPC: "O disco está cheio.",
-         errno.ENOENT: "Não encontrei este item. Ele pode ter sido movido ou apagado.", errno.ENAMETOOLONG: "O nome ou o caminho é longo demais.", errno.ENOTEMPTY: "A pasta não está vazia.",
-         errno.ENOTDIR: "O caminho passa por um arquivo, não por uma pasta.", errno.ELOOP: "Este link aponta para ele mesmo.", errno.ETXTBSY: "O arquivo está em uso."}
+DENIED = ("Sem permissão para mexer neste item.", "No permission to change this item.")
+ERRNO = {errno.EACCES: DENIED, errno.EPERM: DENIED, errno.EROFS: ("Esta pasta é só para leitura.", "This folder is read-only."), errno.ENOSPC: ("O disco está cheio.", "The disk is full."),
+         errno.ENOENT: ("Não encontrei este item. Ele pode ter sido movido ou apagado.", "Couldn’t find this item. It may have been moved or deleted."),
+         errno.ENAMETOOLONG: ("O nome ou o caminho é longo demais.", "The name or path is too long."), errno.ENOTEMPTY: ("A pasta não está vazia.", "The folder isn’t empty."),
+         errno.ENOTDIR: ("O caminho passa por um arquivo, não por uma pasta.", "The path goes through a file, not a folder."),
+         errno.ELOOP: ("Este link aponta para ele mesmo.", "This link points to itself."), errno.ETXTBSY: ("O arquivo está em uso.", "The file is in use.")}
 
 
 @web.middleware
 async def guard(q, handler):
     # Só o ingress do Home Assistant fala com o app; ele já exige login de administrador.
     if not DEV and q.remote not in ("172.30.32.2", "127.0.0.1"):
-        return web.json_response({"error": "Abra pelo Home Assistant."}, status=403)
+        return web.json_response({"error": L("Abra pelo Home Assistant.", "Open it from Home Assistant.")}, status=403)
     if q.method != "GET" and q.headers.get("X-Assis") != "1":
-        return web.json_response({"error": "Pedido inválido."}, status=403)
+        return web.json_response({"error": L("Pedido inválido.", "Invalid request.")}, status=403)
     try:
         return await handler(q)
     except Fail as e:
@@ -1226,10 +1237,10 @@ async def guard(q, handler):
         raise
     except OSError as e:
         log.warning("%s: %s", q.path[:40], e.strerror or type(e).__name__)
-        return web.json_response({"error": ERRNO.get(e.errno, f"O sistema recusou: {e.strerror or 'erro de disco'}.")}, status=400)
+        return web.json_response({"error": L(*ERRNO.get(e.errno, (f"O sistema recusou: {e.strerror or 'erro de disco'}.", f"The system refused: {e.strerror or 'disk error'}.")))}, status=400)
     except (json.JSONDecodeError, TypeError, ValueError, KeyError, AttributeError) as e:
         log.warning("Pedido inválido em %s: %s", q.path[:40], type(e).__name__, exc_info=DEV)
-        return web.json_response({"error": "Pedido inválido."}, status=400)
+        return web.json_response({"error": L("Pedido inválido.", "Invalid request.")}, status=400)
 
 
 async def housekeeping(app):
@@ -1270,6 +1281,7 @@ async def life(app):
 def make():
     app = web.Application(middlewares=[guard], client_max_size=40_000_000)
     app["store"], app["jobs"], app["uploads"], app["words"], app["tickets"] = Store(DATA), {}, {}, {}, {}
+    idioma.use(app["store"].settings["lang"])
     app.add_routes(r)
     app.router.add_static("/", HERE / "web")
     app.cleanup_ctx.append(life)

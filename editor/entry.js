@@ -36,17 +36,20 @@ const LANGS = [
   ['Jinja', old(jinja2), /\.(jinja2?|j2)$/i], ['nginx', old(nginx), /nginx.*\.conf$/i], ['C/C++', old(cpp), /\.(c|h|cpp|hpp|ino)$/i],
 ];
 const find = name => LANGS.findLast(l => l[2].test(name));
-export const langName = name => find(name)?.[0] || 'Texto';
+export const langName = name => find(name)?.[0] || '';
 const lang = name => find(name)?.[1]() ?? [];
 
-const phrases = EditorState.phrases.of({
+// em inglês valem os textos do próprio CodeMirror
+let pt = false;
+export const setLang = l => { pt = l == 'pt' };
+const PT = EditorState.phrases.of({
   Find: 'Localizar', Replace: 'Substituir por', next: 'próximo', previous: 'anterior', all: 'todos', 'match case': 'diferenciar maiúsculas', 'by word': 'palavra inteira',
   regexp: 'regex', replace: 'substituir', 'replace all': 'substituir todos', close: 'fechar', 'current match': 'atual', 'replaced $ matches': '$ trocas feitas',
   'replaced match on line $': 'trocado na linha $', 'on line': 'na linha', 'Go to line': 'Ir para a linha', go: 'ir', 'Folded lines': 'Linhas recolhidas',
   'Unfolded lines': 'Linhas abertas', 'Fold line': 'Recolher', 'Unfold line': 'Abrir', to: 'até', 'folded code': 'trecho recolhido', unfold: 'abrir',
   '$ unchanged lines': '$ linhas iguais', Completions: 'Sugestões', Diagnostics: 'Problemas', 'No diagnostics': 'Nenhum problema',
 });
-const look = [syntaxHighlighting(classHighlighter), phrases];
+const look = () => [syntaxHighlighting(classHighlighter), pt ? PT : []];
 
 const pos = (doc, line, col = 1) => { const l = doc.line(Math.min(Math.max(1, line), doc.lines)); return Math.min(l.to, l.from + Math.max(0, col - 1)) };
 
@@ -56,7 +59,7 @@ export function create(o) {
   const locked = v => [EditorState.readOnly.of(v), EditorView.editable.of(!v)];
   const ext = [
     keymap.of([{key: 'Mod-s', preventDefault: true, run: () => (o.onSave(), true)}]),
-    basicSetup, keymap.of([indentWithTab]), indentUnit.of(unit), lang(o.name), look,
+    basicSetup, keymap.of([indentWithTab]), indentUnit.of(unit), lang(o.name), look(),
     wrap.of(o.wrap ? EditorView.lineWrapping : []), ro.of(locked(o.readOnly)),
     EditorView.contentAttributes.of({autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', 'aria-label': o.name}),
     EditorView.updateListener.of(u => {
@@ -97,7 +100,7 @@ export function create(o) {
 }
 
 export function diff({parent, before, after, name, split}) {
-  const ext = () => [basicSetup, lang(name), look, EditorState.readOnly.of(true), EditorView.editable.of(false), EditorView.lineWrapping];
+  const ext = () => [basicSetup, lang(name), look(), EditorState.readOnly.of(true), EditorView.editable.of(false), EditorView.lineWrapping];
   const collapseUnchanged = {margin: 3, minSize: 5};
   return split
     ? new MergeView({parent, a: {doc: before, extensions: ext()}, b: {doc: after, extensions: ext()}, collapseUnchanged, gutter: true})

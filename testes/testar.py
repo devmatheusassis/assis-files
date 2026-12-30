@@ -45,6 +45,13 @@ async def main():
                     return r, await r.read()
             conf = "homeassistant/configuration.yaml"
 
+            # idioma: inglês de fábrica
+            ok((await api("state"))["settings"]["lang"] == "en" and (await api("read", path=conf))["warn"]["label"] == "Essential", "inglês de fábrica")
+            ok((await api("list", 404, path="etc"))["error"].startswith("This folder"), "erro em inglês")
+            ok((await api("check", path="x.yaml", text="a: 1\n b: 2"))["problems"][0]["msg"].startswith("Colon"), "conferência em inglês")
+            ok((await api("settings", lang="xx"))["lang"] == "en" and (await api("settings", lang="pt"))["lang"] == "pt", "só idiomas que existem")
+            ok((await api("list", 404, path="etc"))["error"].startswith("Esta pasta"), "erro em português")
+
             # acesso
             async with http.post(f"{url}/api/state", json={}, headers={"X-Assis": "0"}) as r:
                 ok(r.status == 403, "sem cabeçalho não entra")
@@ -241,6 +248,11 @@ async def main():
             ok((await api("ha/check"))["ok"] and "light.varanda" in dict((await api("ha/words"))["entities"]), "Home Assistant")
             ok((await api("system", sidebar=True))["sidebar"], "barra lateral")
             ok(any(x["act"] == "editou" for x in (await api("log"))["items"]), "atividade")
+            await api("settings", lang="en")
+            atos = [x["act"] for x in (await api("log"))["items"]]
+            ok("edited" in atos and not {"editou", "criou", "apagou", "moveu"} & set(atos) and (await api("versions", path=conf))["versions"][0]["why"] == "before restoring", "o que já estava gravado aparece no idioma escolhido")
+            falta = [x["act"] for x in app.Store(Path(t) / "data").q("SELECT DISTINCT act FROM log") if x["act"] not in app.idioma.SAVED]
+            ok(not falta, f"atividade sem tradução: {falta}")
 
             # limpeza
             app_store = app.Store(Path(t) / "data2")
