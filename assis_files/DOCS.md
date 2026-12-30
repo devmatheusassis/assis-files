@@ -53,8 +53,13 @@ Requires the Home Assistant **Google Drive** integration, the same one used for 
 - Home Assistant backups appear, but can only be deleted from its backups page.
 
 ## Security
+- **Full access protection**, in **Settings → Security**, is on by default. While it is on:
+  - only the `homeassistant` folder is accessible; `addons`, `addon_configs`, `share`, `media`, `backup` and `ssl` are hidden;
+  - what Home Assistant needs to work can be edited, but not deleted, moved or renamed: the main configuration files, passwords, internal data, the database, `custom_components`, and the files and folders included from `configuration.yaml`.
+- Turning protection off asks for confirmation and applies to everyone who uses the app.
+- Every deletion asks for confirmation.
 - Only administrators can open Assis Files, and only from inside Home Assistant.
-- The app reads and writes the configuration, apps, app data, backup, media, shared and certificates folders.
+- With protection off, the app reads and writes the configuration, apps, app data, backup, media, shared and certificates folders.
 - The history keeps copies of what you edit, including `secrets.yaml`, and is part of the app backup. Protect your backups with a password. The trash isn’t included.
 
 ## Common problems

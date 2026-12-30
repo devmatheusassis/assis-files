@@ -1,10 +1,11 @@
 'use strict';
 // Pastas: árvore, lista, seleção e tudo o que se faz com os itens.
-const S = {settings: {}, favs: [], roots: [], dir: '', tab: null, tabs: [], page: null, sel: new Set(), clip: null, picking: false, last: null, filter: ''};
+const S = {settings: {}, favs: [], roots: [], closed: [], dir: '', tab: null, tabs: [], page: null, sel: new Set(), clip: null, picking: false, last: null, filter: ''};
 const D = new Map();                               // pasta -> itens já lidos
 const open = new Set(local.get('open', []));       // pastas abertas na árvore
 const label = base;
 const disk = p => '/' + p;
+const allowed = p => S.roots.some(r => r.path == p.split('/')[0]);  // a proteção pode esconder pastas
 const pathOf = i => S.dir + '/' + i.name;
 const visible = l => S.settings.hidden ? l : l.filter(i => i.name[0] != '.');
 const sorting = () => local.get('sort', ['name', 1]);
@@ -97,6 +98,8 @@ const parts = t => { const l = t.trim().replace(/\\/g, '/').split('/').filter(x 
 /** Acha o item de um caminho digitado, sem ligar para maiúsculas. */
 async function locate(text) {
   let i = {path: '', dir: true};
+  const top = parts(text)[0]?.toLowerCase();
+  if (S.closed.includes(top)) throw fault(L(`A proteção contra acesso total está ligada. Para abrir ${disk(top)}, desligue em Ajustes.`, `Full access protection is on. To open ${disk(top)}, turn it off in Settings.`));
   for (const n of parts(text)) {
     if (!i.dir) throw fault(L(`${disk(i.path)} é um arquivo, não uma pasta.`, `${disk(i.path)} is a file, not a folder.`));
     const find = l => l.find(x => x.name == n) || l.find(x => x.name.toLowerCase() == n.toLowerCase());
@@ -189,10 +192,11 @@ function rowHtml(i, n) {
 }
 async function drawHome(b) {
   b.className = 'home'; b.dataset.dir = ''; b.html = null;
-  const recent = local.get('recent', []).filter(p => !S.favs.includes(p)).slice(0, 6);
-  const card = (p, fav) => `<div class="qk"><button class="go" data-open="${esc(p)}"><span class="fi">${ic(fav ? 'star' : 'clock', 18)}</span><span class="nm"><b>${esc(label(p))}</b><small>${esc(disk(dirOf(p)))}</small></span></button>${fav ? `<button class="ib" data-unfav="${esc(p)}" aria-label="${L('Tirar ', 'Remove ')}${esc(label(p))} dos favoritos">${ic('x', 16)}</button>` : ''}</div>`;
+  const recent = local.get('recent', []).filter(p => !S.favs.includes(p) && allowed(p)).slice(0, 6);
+  const card = (p, fav) => `<div class="qk"><button class="go" data-open="${esc(p)}"><span class="fi">${ic(fav ? 'star' : 'clock', 18)}</span><span class="nm"><b>${esc(label(p))}</b><small>${esc(disk(dirOf(p)))}</small></span></button>${fav ? `<button class="ib" data-unfav="${esc(p)}" aria-label="${L(`Tirar ${esc(label(p))} dos favoritos`, `Remove ${esc(label(p))} from favorites`)}">${ic('x', 16)}</button>` : ''}</div>`;
   const line = (go, icon, cat, n, t) => `<div class="row"><button class="go" ${go}><span class="fi ${cat}">${ic(icon, 22)}</span><span class="nm"><b>${esc(n)}</b><small>${esc(t)}</small></span></button></div>`;
   b.innerHTML = `<div class="bar">${bar0()}</div><div class="rows in"><div class="roots">${S.roots.map(r => line(`data-go="${r.path}"`, 'folder', 'c-pasta', r.path, r.note)).join('')}${line('data-a="trash"', 'trash', '', L('Lixeira', 'Trash'), L('Itens excluídos', 'Deleted items'))}</div>
+    ${S.closed.length ? `<button class="hid" data-a="protect">${ic('shield', 16)}<span>${L('Outras pastas estão escondidas pela proteção', 'Other folders are hidden by protection')}. <u>${L('Ajustes', 'Settings')}</u></span></button>` : ''}
     ${S.favs.length ? `<h2 class="sec">${L('Favoritos', 'Favorites')}</h2><div class="qs">${S.favs.map(p => card(p, true)).join('')}</div>` : ''}
     ${recent.length ? `<h2 class="sec">${L('Recentes', 'Recent')}</h2><div class="qs">${recent.map(p => card(p)).join('')}</div>` : ''}<div id="space"></div></div>`;
   const d = await api('disk').catch(() => null);
@@ -249,7 +253,7 @@ B.addEventListener('click', e => {
 });
 const actions = {
   tree: () => drawer(true), none: () => { unpick(); drawBrowse() }, all: () => { rows.forEach(i => S.sel.add(i.name)); drawBrowse() }, copy: () => clip(chosen(), false), cut: () => clip(chosen(), true), get: () => download(chosen().map(i => i.path)),
-  del: () => remove(chosen()), more: at => itemMenu(chosen(), at), new: at => newMenu(at), dir: at => dirMenu(at), hidden: () => setHidden(true), page: () => { shown += PAGE; drawBrowse() }, paste: () => paste(), noclip: () => { S.clip = null; drawBrowse() },
+  del: () => remove(chosen()), more: at => itemMenu(chosen(), at), new: at => newMenu(at), dir: at => dirMenu(at), hidden: () => setHidden(true), protect: () => go({page: 'settings'}), page: () => { shown += PAGE; drawBrowse() }, paste: () => paste(), noclip: () => { S.clip = null; drawBrowse() },
   back: () => history.back(), forward: () => history.forward(), up: () => go({dir: dirOf(S.dir)}), trash: () => go({page: 'trash'}),
   sort: at => { const [k, d] = sorting(); menu([['name', 1, L('Nome, de A a Z', 'Name, A to Z')], ['name', -1, L('Nome, de Z a A', 'Name, Z to A')], ['time', -1, L('Mais recentes primeiro', 'Newest first')], ['time', 1, L('Mais antigos primeiro', 'Oldest first')], ['size', -1, L('Maiores primeiro', 'Largest first')], ['size', 1, L('Menores primeiro', 'Smallest first')]].map(([a, b, t]) => ({i: 'sort', t, on: a == k && b == d, go: () => { local.set('sort', [a, b]); drawBrowse() }})), at, L('Ordenar', 'Sort')) },
 };
@@ -288,6 +292,14 @@ function itemMenu(l, at) {
 
 // ---------- operações ----------
 const cautions = (l, min = 2) => { const seen = {}; l.filter(i => i.level >= min).forEach(i => (seen[i.label] ||= {level: i.level, label: i.label, msg: i.msg, names: []}).names.push(i.name)); return Object.values(seen).map(w => warnBox(w, l.length > 1 ? `<small>${esc(w.names.slice(0, 5).join(', '))}${w.names.length > 5 ? '…' : ''}</small>` : '')).join('') };
+/** Item que o Home Assistant precisa: com a proteção ligada, avisa que não dá e devolve true. */
+async function guarded(l, act) {
+  const v = l.filter(i => i.vital);
+  if (!v.length) return false;
+  if (await choose(L('Protegido', 'Protected'), `<p>${names(v)}</p>${warnBox({level: 3, label: L(`Não pode ser ${act[0]}.`, `Can’t be ${act[1]}.`), msg: L('O Home Assistant precisa disto para funcionar, e a proteção contra acesso total está ligada.', 'Home Assistant needs this to work, and full access protection is on.')})}${l.length > v.length ? `<p class="note">${L('Para continuar com os outros itens, tire este da seleção.', 'To continue with the other items, remove this one from the selection.')}</p>` : ''}`,
+    [['set', L('Abrir Ajustes', 'Open Settings')], [null, L('Entendi', 'Got it'), 'pri']]) == 'set') go({page: 'settings'});
+  return true;
+}
 const names = l => l.length == 1 ? `<b>${esc(l[0].name)}</b>` : `<b>${l.length} ${L('itens', 'items')}</b>: ${esc(l.slice(0, 4).map(i => i.name).join(', '))}${l.length > 4 ? '…' : ''}`;
 
 function create(folder) {
@@ -298,7 +310,8 @@ function create(folder) {
     folder ? toast(L('Pasta criada', 'Folder created')) : go({file: d.path});
   }, {stem: true, hint: folder ? null : v => v ? `${L('Será aberto como ', 'Will open as ')}<b>${CM.langName(v) || L('Texto', 'Text')}</b>.` : ''});
 }
-function rename(i) {
+async function rename(i) {
+  if (await guarded([i], ['renomeado', 'renamed'])) return;
   const doc = S.tabs.find(t => t.path == i.path || t.path.startsWith(i.path + '/'));
   if (doc?.ed?.dirty()) return toast(L('Salve o arquivo antes de renomear', 'Save the file before renaming it'), true);
   const s = askText(L('Renomear', 'Rename'), L('Novo nome', 'New name'), i.name, L('Renomear', 'Rename'), async name => {
@@ -320,6 +333,7 @@ function moved(a, b) {
   drawTabs();
 }
 async function clip(l, move) {
+  if (move && await guarded(l, ['movido', 'moved'])) return;
   if (move && l.some(i => i.level > 1) && !await ask(L('Mover com cuidado', 'Move with care'), `<p>${names(l)}</p>${cautions(l)}<p>${L('Quem usa estes itens pode deixar de encontrá-los.', 'Whatever uses these items may stop finding them.')}</p>`, L('Mover mesmo assim', 'Move anyway'))) return;
   S.clip = {paths: l.map(i => i.path), move};
   unpick();
@@ -343,7 +357,7 @@ async function transfer(paths, dest, move, mode = 'ask') {
   }
 }
 async function remove(l) {
-  if (!l.length) return;
+  if (!l.length || await guarded(l, ['excluído', 'deleted'])) return;
   const dirs = l.filter(i => i.dir).length;
   if (!await ask(l.length == 1 ? (dirs ? L('Excluir a pasta?', 'Delete the folder?') : L('Excluir o arquivo?', 'Delete the file?')) : L('Excluir os itens?', 'Delete the items?'), `<p>${names(l)}</p>${cautions(l)}<p class="note">${dirs ? L('Tudo o que há dentro da pasta vai junto. ', 'Everything inside the folder goes with it. ') : ''}${L('Dá para recuperar pela Lixeira por ', 'You can recover it from the Trash for ')}${plural(S.settings.trash_days, L('dia', 'day'), L('dias', 'days'))}.</p>`, L('Excluir', 'Delete'), true)) return;
   const paths = l.map(i => i.path);

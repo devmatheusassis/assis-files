@@ -13,7 +13,7 @@ const ok = (c, t) => { if (!c) throw Error('Falhou: ' + t); n++ };
     const c = await b.newContext({locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', deviceScaleFactor: 2, acceptDownloads: true, ...o}), p = await c.newPage();
     p.setDefaultTimeout(8000);
     p.on('pageerror', e => erros.push(e.message)); p.on('console', m => { if (m.type() == 'error' && !/status of (4|5)\d\d/.test(m.text())) erros.push(m.text()) });
-    if (!EN) await c.request.post(URL + 'api/settings', {headers: {'X-Assis': '1'}, data: {lang: 'pt'}});
+    if (!EN) await c.request.post(URL + 'api/settings', {headers: {'X-Assis': '1'}, data: {lang: 'pt', protect: false, confirm: true}});
     await p.goto(URL);
     return p;
   };
@@ -35,7 +35,7 @@ const ok = (c, t) => { if (!c) throw Error('Falhou: ' + t); n++ };
     await p.click('.roots >> text=homeassistant'); await p.waitForSelector('.row >> text=secrets.yaml'); await sobra('lista'); await foto(p, 'pc-lista');
     await p.click('.bar [data-a=new]'); await sobra('menu novo'); await p.keyboard.press('Escape'); await p.click('.bar [data-a=sort]'); await sobra('menu ordenar'); await p.keyboard.press('Escape');
     await p.click('.row:has-text("secrets.yaml")', {button: 'right'}); await sobra('menu do item'); await p.click('.pop >> text=Details'); await p.waitForSelector('.kv'); await sobra('informações'); await p.keyboard.press('Escape');
-    await p.click('.row:has-text("scenes.yaml")', {button: 'right'}); await p.click('.pop >> text=Delete'); await p.waitForSelector('text=Delete the file?'); await sobra('excluir'); await p.click('footer >> text=Cancel');
+    await p.click('.row:has-text("home-assistant.log")', {button: 'right'}); await p.click('.pop >> text=Delete'); await p.waitForSelector('text=Delete the file?'); await sobra('excluir'); await p.click('footer >> text=Cancel');
     await p.click('.row >> text=configuration.yaml'); await p.waitForSelector('.wb >> text=Essential'); await sobra('editor');
     await p.click('.eb [data-a=more]'); await sobra('menu do editor'); await p.keyboard.press('Escape');
     await p.click('.cm-content'); await p.keyboard.press('Control+f'); await p.waitForSelector('.cm-search >> text=next'); await sobra('localizar'); await p.keyboard.press('Escape');
@@ -53,6 +53,16 @@ const ok = (c, t) => { if (!c) throw Error('Falhou: ' + t); n++ };
     fs.appendFileSync(disco('homeassistant/automations.yaml'), '- id: "2"\n  alias: New\n'); await p.click('.top [data-a=sync]'); await p.waitForSelector('.chg >> text=changed'); await foto(p, 'pc-git');
     await p.click('.n-drive'); await p.waitForSelector('text=Use Google Drive here?'); await sobra('drive desligado'); await p.click('button >> text="Turn on"'); await p.waitForSelector('.item >> text=Home Assistant'); await sobra('drive');
     await p.click('.n-settings'); await p.click('[data-a=log]'); await p.waitForSelector('.sheet .item >> text=edited'); await sobra('atividade'); await p.keyboard.press('Escape');
+    // proteção contra acesso total
+    await p.click('.n-files'); await p.click('.tab.dir'); await p.click('#tree [data-p=""]'); await p.waitForSelector('text=hidden by protection'); ok(await p.locator('.roots [data-go]').count() == 1, 'só homeassistant'); await sobra('início protegido'); await foto(p, 'pc-protegido');
+    await p.click('[data-edit]'); await p.fill('.addr input', '/ssl'); await p.keyboard.press('Enter'); await p.waitForSelector('#toast.bad >> text=protection is on'); await p.keyboard.press('Escape');
+    await p.click('.roots >> text=homeassistant'); await p.waitForSelector('.row >> text=secrets.yaml');
+    for (const x of ['Delete', 'Move', 'Rename']) { await p.click('.row:has-text("secrets.yaml")', {button: 'right'}); await p.click(`.pop >> text=${x}`); await p.waitForSelector('.sheet >> text=Home Assistant needs this'); if (x == 'Delete') { await sobra('protegido'); await foto(p, 'pc-recusa') } await p.click('text=Got it') }
+    ok(fs.existsSync(disco('homeassistant/secrets.yaml')), 'protegido não é excluído');
+    await p.hover('.row:has-text("python_scripts")'); await p.click('.row:has-text("python_scripts") .ck'); await p.keyboard.press('Delete'); await p.waitForSelector('text=Delete the folder?'); ok(fs.existsSync(disco('homeassistant/python_scripts')), 'pede confirmação'); await p.click('footer >> text=Cancel'); ok(fs.existsSync(disco('homeassistant/python_scripts')), 'cancelar não exclui'); await p.keyboard.press('Escape');
+    await p.click('.n-settings'); await p.click('[data-a=protect]'); await p.waitForSelector('text=Turn off protection?'); await sobra('desligar proteção'); await foto(p, 'pc-desligar'); await p.click('footer >> text=Cancel'); ok(await p.getAttribute('[data-a=protect]', 'aria-checked') == 'true', 'cancelar mantém ligada');
+    await p.click('[data-a=protect]'); await p.click('footer >> text=Turn off'); await p.waitForSelector('[data-a=protect][aria-checked=false]'); await p.click('.n-files'); await p.waitForSelector('#tree >> text=ssl'); ok(true, 'desligada, mostra as outras pastas');
+    await p.click('.n-settings'); await p.click('[data-a=protect]'); await p.waitForSelector('[data-a=protect][aria-checked=true]'); ok(await p.locator('#tree [data-p=ssl]').count() == 0, 'ligada de novo');
     // trocar para português e voltar
     await foto(p, 'pc-ajustes-en'); await p.selectOption('[data-lang]', 'pt'); await p.waitForSelector('h1 >> text=Ajustes'); ok(await p.evaluate(() => document.documentElement.lang) == 'pt-BR' && await p.isVisible('#nav >> text=Buscar'), 'português'); await foto(p, 'pc-ajustes-pt');
     await p.reload(); await p.waitForSelector('#nav >> text=Buscar'); ok(true, 'idioma guardado');

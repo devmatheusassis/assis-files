@@ -47,8 +47,79 @@ NAMES = {"homeassistant": (("Configuração", "Configuration"), ("Arquivos do Ho
          "backup": (("Backups", "Backups"), ("Cópias de segurança do sistema", "System backups")),
          "ssl": (("Certificados", "Certificates"), ("Chaves e certificados", "Keys and certificates"))}
 ROOTS = {n: (BASE / n) for n in NAMES if (BASE / n).is_dir()}
-REAL = [p.resolve() for p in ROOTS.values()]
+PROTECT = True   # proteção contra acesso total: só a pasta do Home Assistant fica acessível. Muda em Ajustes.
+MAIN = "homeassistant"
 SAVING = threading.Lock()
+
+
+# ---------- proteção ----------
+def roots():
+    return {n: p for n, p in ROOTS.items() if not PROTECT or n == MAIN}
+
+
+def reach(full):
+    """O caminho real está dentro de uma pasta acessível agora."""
+    return any(full == r or r in full.parents for r in (p.resolve() for p in roots().values()))
+
+
+def seen(vpath):
+    return vpath.partition("/")[0] in roots()
+
+
+# o que o Home Assistant precisa para iniciar, fora o que a configuração inclui
+VITAL = {f"{MAIN}/{n}" for n in ("configuration.yaml", "secrets.yaml", "automations.yaml", "scripts.yaml", "scenes.yaml", "custom_components", ".storage", ".cloud",
+                                 ".HA_VERSION", ".ha_run.lock", ".uuid", "home-assistant_v2.db", "home-assistant_v2.db-wal", "home-assistant_v2.db-shm")}
+INCLUDE = re.compile(r"""!include(\w*)[ \t]+["']?([^"'#\n]+)""")
+
+
+def vital():
+    """Caminhos necessários: a lista acima e os arquivos e pastas incluídos a partir do configuration.yaml."""
+    top, out, todo = ROOTS[MAIN].resolve(), set(VITAL), ["configuration.yaml"]
+    read_ = set()
+    while todo and len(read_) < 300:
+        rel = todo.pop()
+        if rel in read_:
+            continue
+        read_.add(rel)
+        try:
+            if (top / rel).stat().st_size > EDIT_MAX:
+                continue
+            text = (top / rel).read_text("utf-8", "replace")
+        except OSError:
+            continue
+        for line in text.split("\n"):
+            for kind, target in () if line.lstrip().startswith("#") else INCLUDE.findall(line):
+                target = target.strip()
+                for pre in ("/config/", "/homeassistant/"):
+                    target = "/" + target[len(pre):] if target.startswith(pre) else target
+                sub = os.path.normpath(target.lstrip("/") if target.startswith("/") else os.path.join(os.path.dirname(rel), target))
+                if sub == "." or sub.startswith("..") or not (top / sub).exists():
+                    continue
+                out.add(f"{MAIN}/{sub}")
+                if not kind:
+                    todo.append(sub)
+    return out
+
+
+def needed(p, must):
+    """O item é necessário, fica dentro dos dados internos ou é uma pasta que guarda algo necessário."""
+    try:
+        v = f"{MAIN}/{p.relative_to(ROOTS[MAIN].resolve())}"
+    except ValueError:
+        return False
+    return v in must or v.startswith((f"{MAIN}/.storage/", f"{MAIN}/.cloud/")) or any(m.startswith(v + "/") for m in must)
+
+
+def spare(ps, act=("excluído", "deleted")):
+    """Com a proteção ligada, recusa excluir, mover ou renomear o que o Home Assistant precisa."""
+    if not PROTECT or MAIN not in ROOTS:
+        return
+    must = vital()
+    bad = [p.name for p in ps if needed(p, must)]
+    if bad:
+        n = ", ".join(f"“{x}”" for x in bad[:5]) + ("…" if len(bad) > 5 else "")
+        raise Fail(L(f"{n}: o Home Assistant precisa disto para funcionar. Não pode ser {act[0]} porque a proteção contra acesso total está ligada.",
+                     f"{n}: Home Assistant needs this to work. It can’t be {act[1]} because full access protection is on."), 403, need="protected")
 
 
 # ---------- caminhos ----------
@@ -59,6 +130,9 @@ def norm(v):
     parts = [p for p in v.split("/") if p not in ("", ".")]
     if not parts or ".." in parts or parts[0] not in ROOTS:
         raise Fail(L("Esta pasta não existe ou está fora do alcance do Assis Files.", "This folder doesn’t exist or is out of reach for Assis Files."), 404)
+    if not seen(parts[0]):
+        raise Fail(L(f"A proteção contra acesso total está ligada: só a pasta {MAIN} fica acessível. Para mudar, abra Ajustes.",
+                     f"Full access protection is on: only the {MAIN} folder is accessible. To change this, open Settings."), 403, need="protected")
     return "/".join(parts)
 
 
@@ -67,7 +141,7 @@ def real(v, follow=True, exist=True):
     root, _, rest = norm(v).partition("/")
     p = ROOTS[root] / rest if rest else ROOTS[root]
     full = p.resolve() if follow or not rest else p.parent.resolve() / p.name
-    if not any(full == r or r in full.parents for r in REAL):
+    if not reach(full):
         raise Fail(L("Este link aponta para fora das pastas liberadas.", "This link points outside the allowed folders."), 403)
     if exist and not os.path.lexists(full):
         raise Fail(L("Não encontrei este item. Ele pode ter sido movido ou apagado.", "Couldn’t find this item. It may have been moved or deleted."), 404)
@@ -224,6 +298,8 @@ def put_away(store, vpath, p, user):
     """Antes de substituir um item, guarda o que estava lá. Uma pasta sempre vai para a lixeira."""
     if not os.path.lexists(p):
         return
+    if is_dir(p):
+        spare([p], ("substituído", "replaced"))
     if p.is_symlink() or is_dir(p) or not store.keep(vpath, p, user, "substituído"):
         store.discard(vpath, p, 0 if p.is_symlink() else size_of(p), user)
 
@@ -247,6 +323,7 @@ def transfer(store, d, user, job):
             raise Fail(L(f"Não dá para colocar “{p.name}” dentro dela mesma.", f"“{p.name}” can’t be placed inside itself."))
     if move:
         items = [(v, p) for v, p in items if p.parent != dest]
+        spare([p for _, p in items], ("movido", "moved"))
     elif all(p.parent == dest for _, p in items):
         mode = "keep"
     conflict(dest, [p.name for _, p in items], mode)
@@ -304,7 +381,7 @@ def real_inside(p):
         full = p.resolve()
     except (OSError, RuntimeError):
         return False
-    return full.is_file() and any(r in full.parents for r in REAL)
+    return full.is_file() and reach(full)
 
 
 def unpack(store, d, user, job):
@@ -375,11 +452,11 @@ def entry(vdir, x):
 
 def listing(v):
     p, v = folder(v), norm(v)
-    out = []
+    out, must = [], vital() if PROTECT and MAIN in ROOTS else ()
     for x in p.iterdir():
         if not x.name.startswith(TEMP):
             with contextlib.suppress(OSError):
-                out.append(entry(v, x))
+                out.append({**entry(v, x), **({"vital": True} if must and needed(p / x.name, must) else {})})
     return {"path": v, "items": out}
 
 
@@ -561,7 +638,8 @@ def api(path):
 
 @api("state")
 async def state(q, d, s):
-    return {"version": VERSION, "settings": s.settings, "favs": s.d["favs"], "roots": [{"path": n, "name": L(*NAMES[n][0]), "note": L(*NAMES[n][1])} for n in ROOTS],
+    return {"version": VERSION, "settings": s.settings, "favs": [f for f in s.d["favs"] if seen(f)], "roots": [{"path": n, "name": L(*NAMES[n][0]), "note": L(*NAMES[n][1])} for n in roots()],
+            "closed": [n for n in ROOTS if not seen(n)],
             "drive": bool(q.app["drive"].accounts()), "user": who(q), "packs": tipos.PACKS, "chunk": UPLOAD_CHUNK}
 
 
@@ -653,6 +731,7 @@ async def rename(q, d, s):
     dst, new = p.parent / name, f"{norm(d['path']).rpartition('/')[0]}/{name}"
     if os.path.lexists(dst) and not (p.name.lower() == name.lower() and os.path.samefile(p, dst)):
         raise Fail(L(f"“{name}” já existe nesta pasta.", f"“{name}” already exists in this folder."), 409)
+    await asyncio.to_thread(spare, [p], ("renomeado", "renamed"))
     os.rename(p, dst)
     s.moved(v, new)
     s.note(who(q), "renomeou", f"{v} → {name}")
@@ -668,6 +747,7 @@ async def transfer_api(q, d, s):
 @api("delete")
 async def delete(q, d, s):
     items, user, forever = [(v, item(v)) for v in paths_of(d)], who(q), bool(d.get("permanent"))
+    await asyncio.to_thread(spare, [p for _, p in items])
 
     def go(job):
         sizes = [size_of(p, job) for _, p in items]
@@ -686,7 +766,7 @@ async def delete(q, d, s):
 
 @api("trash")
 async def trash(q, d, s):
-    return {"items": [{**x, "cat": tipos.cat(x["name"], x["dir"])} for x in s.trashed()], "days": s.settings["trash_days"]}
+    return {"items": [{**x, "cat": tipos.cat(x["name"], x["dir"])} for x in s.trashed() if seen(x["path"])], "days": s.settings["trash_days"]}
 
 
 @api("trash/restore")
@@ -711,7 +791,8 @@ async def trash_restore(q, d, s):
 
 @api("trash/purge")
 async def trash_purge(q, d, s):
-    ids = [x["id"] for x in s.trashed()] if d.get("all") else [s.trashed(d.get("id"))["id"]]
+    found = s.trashed() if d.get("all") else [s.trashed(d.get("id"))]
+    ids = [x["id"] for x in found if seen(x["path"])]
 
     def go(job):
         for i in ids:
@@ -915,6 +996,7 @@ async def versions(q, d, s):
 @api("version")
 async def version(q, d, s):
     row, data = s.version(d.get("id"))
+    norm(row["path"])
     return {**row, "text": text_of(data)}
 
 
@@ -969,7 +1051,7 @@ def rel_path(v):
 async def git_repos(q, d, s):
     def go():
         out = []
-        for n, p in ROOTS.items():
+        for n, p in roots().items():
             out += [n] if (p / ".git").exists() else []
             with contextlib.suppress(OSError):
                 out += [f"{n}/{x.name}" for x in sorted(p.iterdir()) if is_dir(x) and (x / ".git").exists()]
@@ -1175,16 +1257,24 @@ async def drive_trash(q, d, s):
 
 # ---------- ajustes ----------
 RULES = {"theme": lambda v: v in ("auto", "grafite", "preto", "floresta", "claro"), "lang": lambda v: v in idioma.LANGS, "keep": lambda v: v in (10, 50, 200), "days": lambda v: v in (0, 30, 90, 365),
-         "trash_days": lambda v: v in (1, 7, 30, 90), **{k: lambda v: isinstance(v, bool) for k in ("backup", "side", "review", "hidden", "drive")}}
+         "trash_days": lambda v: v in (1, 7, 30, 90), **{k: lambda v: isinstance(v, bool) for k in ("backup", "side", "review", "hidden", "drive", "protect")}}
+
+
+def protect(store):
+    global PROTECT
+    PROTECT = store.settings["protect"]
 
 
 @api("settings")
 async def settings(q, d, s):
+    if d.get("protect") is False and s.settings["protect"] and d.get("confirm") is not True:
+        raise Fail(L("Confirme para desligar a proteção.", "Confirm to turn off protection."), 409, need="confirm")
     for k, v in d.items():
         if k in RULES and RULES[k](v):
             s.settings[k] = v
-            if k in ("backup", "drive"):
-                s.note(who(q), "ligou" if v else "desligou", {"backup": "backup antes de salvar", "drive": "Google Drive"}[k])
+            if k in ("backup", "drive", "protect"):
+                s.note(who(q), "ligou" if v else "desligou", {"backup": "backup antes de salvar", "drive": "Google Drive", "protect": "proteção contra acesso total"}[k])
+    protect(s)
     idioma.use(s.settings["lang"])
     s.save()
     return s.settings
@@ -1196,7 +1286,7 @@ async def fav(q, d, s):
     favs = [f for f in s.d["favs"] if f != v]
     s.d["favs"] = favs + [v] if d.get("on") else favs
     s.save()
-    return {"favs": s.d["favs"]}
+    return {"favs": [f for f in s.d["favs"] if seen(f)]}
 
 
 @api("log")
@@ -1282,6 +1372,7 @@ def make():
     app = web.Application(middlewares=[guard], client_max_size=40_000_000)
     app["store"], app["jobs"], app["uploads"], app["words"], app["tickets"] = Store(DATA), {}, {}, {}, {}
     idioma.use(app["store"].settings["lang"])
+    protect(app["store"])
     app.add_routes(r)
     app.router.add_static("/", HERE / "web")
     app.cleanup_ctx.append(life)

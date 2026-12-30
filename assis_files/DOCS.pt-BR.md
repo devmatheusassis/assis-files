@@ -52,8 +52,13 @@ Precisa da integração **Google Drive** do Home Assistant, a mesma dos backups.
 - Os backups do Home Assistant aparecem, mas só podem ser apagados pela tela de backups dele.
 
 ## Segurança
+- **Proteção contra acesso total**, em **Ajustes → Segurança**, vem ligada. Enquanto está ligada:
+  - só a pasta `homeassistant` fica acessível; `addons`, `addon_configs`, `share`, `media`, `backup` e `ssl` ficam escondidas;
+  - o que o Home Assistant precisa para funcionar pode ser editado, mas não excluído, movido nem renomeado: os arquivos principais de configuração, senhas, dados internos, banco de dados, `custom_components` e os arquivos e pastas incluídos a partir do `configuration.yaml`.
+- Desligar a proteção pede confirmação e vale para todos que usam o app.
+- Toda exclusão pede confirmação.
 - Só administradores abrem o Assis Files, e só por dentro do Home Assistant.
-- O app lê e grava nas pastas de configuração, apps, dados dos apps, backup, mídia, compartilhada e certificados.
+- Com a proteção desligada, o app lê e grava nas pastas de configuração, apps, dados dos apps, backup, mídia, compartilhada e certificados.
 - O histórico guarda cópias do que você edita, inclusive de `secrets.yaml`, e entra no backup do app. Proteja seus backups com senha. A lixeira não entra.
 
 ## Problemas comuns

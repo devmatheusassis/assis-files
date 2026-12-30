@@ -10,6 +10,7 @@
 - **Internet:** nada além disso. Não há coleta de dados.
 
 ## Proteções
+- **Proteção contra acesso total**, ligada de fábrica: o servidor só aceita caminhos dentro de `homeassistant` e recusa excluir, mover ou renomear o que o Home Assistant precisa. Qualquer administrador pode desligar, depois de confirmar.
 - Só atende pedidos vindos do Home Assistant, que exige login de administrador. Não abre porta na rede.
 - Caminhos e links que saem das pastas liberadas são recusados, inclusive dentro de pacotes extraídos.
 - Páginas HTML nunca são abertas dentro do Home Assistant, só como texto.

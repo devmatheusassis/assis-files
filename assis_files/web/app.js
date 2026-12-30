@@ -92,18 +92,18 @@ addEventListener('resize', () => { const d = innerHeight - tall; if (Math.abs(d)
   setLang(LANG); touch(); applyLook(); applyFont();
   try {
     const d = await api('state');
-    Object.assign(S, {settings: d.settings, favs: d.favs, roots: d.roots, version: d.version, hasDrive: d.drive, packs: d.packs, chunk: d.chunk});
+    Object.assign(S, {settings: d.settings, favs: d.favs, roots: d.roots, closed: d.closed, version: d.version, hasDrive: d.drive, packs: d.packs, chunk: d.chunk});
   } catch (e) {
     document.body.innerHTML = `<div class="empty" style="margin:auto">${ic('bad', 38)}<b>${L('Não foi possível abrir', 'Couldn’t open')}</b>${esc(e.message)}<div><button class="b pri">${L('Tentar de novo', 'Try again')}</button></div></div>`;
     $('button').onclick = () => location.reload();
     return;
   }
   setLang(S.settings.lang); theme();
-  S.tabs = local.get('tabs', []).filter(p => typeof p == 'string').map(path => ({path}));
+  S.tabs = local.get('tabs', []).filter(p => typeof p == 'string' && allowed(p)).map(path => ({path}));
   const dir = local.get('dir', '');
-  for (const p of open) if (!S.roots.some(r => r.path == p.split('/')[0])) open.delete(p);
+  for (const p of open) if (!allowed(p)) open.delete(p);
   Promise.all([...open].map(p => load(p).catch(() => {}))).then(drawTree);
-  await go({dir: S.roots.some(r => r.path == dir.split('/')[0]) ? dir : ''}, true);
+  await go({dir: allowed(dir) ? dir : ''}, true);
   if (local.get('page') == 'settings') { local.set('page', null); go({page: 'settings'}) }
   if (!local.get('sidebar_asked', false)) {
     SYS = await api('system').catch(() => ({sidebar: null}));

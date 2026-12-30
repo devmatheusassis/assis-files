@@ -19,6 +19,7 @@ SAVED = {
     "compactou": "compressed", "enviou": "uploaded", "baixou": "downloaded", "restaurou": "restored", "ligou o Git em": "turned on Git in",
     "gravou no Git": "committed to Git", "restaurou do Git": "restored from Git", "recarregou o YAML": "reloaded the YAML in", "enviou ao Drive": "sent to Drive",
     "trouxe do Drive": "got from Drive", "apagou no Drive": "deleted from Drive", "ligou": "turned on", "desligou": "turned off", "backup antes de salvar": "backup before saving",
+    "proteção contra acesso total": "full access protection",
     "substituído": "replaced", "antes de salvar": "before saving", "antes de restaurar": "before restoring", "guardada por você": "kept by you",
 }
 

@@ -10,6 +10,7 @@
 - **Organizes:** folder tree, address bar, create, rename, copy, move, duplicate, compress and extract.
 - **Edits:** syntax colors, multiple tabs, find and replace, and suggestions with your own entities.
 - **Protects:** keeps the previous version before saving, points out YAML, JSON and Python errors, and warns you if someone else changed the file.
+- **Blocks accidents:** by default, only the configuration folder is accessible, and what Home Assistant needs can’t be deleted.
 - **Warns** when a file needs care: passwords, keys, databases and Home Assistant internal data.
 - **Goes back in time:** compares and restores versions of each file, with Git for the whole folder.
 - **Recovers:** what you delete goes to the trash.

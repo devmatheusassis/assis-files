@@ -1,3 +1,7 @@
+## 1.3.0
+- **Full access protection**, on by default. Only the `homeassistant` folder is accessible, and what Home Assistant needs to work can’t be deleted, moved or renamed. Turning it off, in **Settings → Security**, asks for confirmation.
+- Em português: com a proteção ligada, só a pasta `homeassistant` aparece. Para ver `addons`, `share` e as outras, desligue em **Ajustes → Segurança**.
+
 ## 1.2.0
 - The app is now available in English and Portuguese. English is the default. To change it: **Settings → Language**.
 - Em português: o app agora abre em inglês. Para voltar, abra **Settings → Language → Português (Brasil)**.

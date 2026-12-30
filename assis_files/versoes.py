@@ -15,7 +15,7 @@ from pathlib import Path
 
 from idioma import L
 
-DEFAULTS = {"lang": "en", "theme": "grafite", "backup": True, "side": False, "review": False, "keep": 50, "days": 90, "trash_days": 30, "hidden": False, "drive": False}
+DEFAULTS = {"lang": "en", "protect": True, "theme": "grafite", "backup": True, "side": False, "review": False, "keep": 50, "days": 90, "trash_days": 30, "hidden": False, "drive": False}
 VERSION_MAX = 20_000_000
 TEMP = ".assis-tmp-"
 

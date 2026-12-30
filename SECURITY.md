@@ -10,6 +10,7 @@
 - **Internet:** nothing else. No data is collected.
 
 ## Protections
+- **Full access protection**, on by default: the server only accepts paths inside `homeassistant` and refuses to delete, move or rename what Home Assistant needs. Any administrator can turn it off, after confirming.
 - Only answers requests coming from Home Assistant, which requires an administrator login. Opens no network port.
 - Paths and links that leave the allowed folders are refused, including inside extracted archives.
 - HTML pages are never opened inside Home Assistant, only as text.

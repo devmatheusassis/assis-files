@@ -58,7 +58,50 @@ async def main():
             async with http.get(f"{url}/") as r:
                 ok("script-src 'self'" in r.headers["Content-Security-Policy"] and "__V__" not in await r.text(), "página")
             st = await api("state")
-            ok(len(st["roots"]) == 7 and st["user"] == "Ana" and st["drive"], "estado")
+            ok(st["settings"]["protect"] and st["user"] == "Ana" and st["drive"], "estado")
+
+            # proteção contra acesso total, ligada de fábrica
+            ok([x["path"] for x in (await api("state"))["roots"]] == ["homeassistant"] and "ssl" in (await api("state"))["closed"], "só a pasta do Home Assistant")
+            (ha / "atalho").symlink_to(base / "ssl")
+            for rota, dados in (("list", {"path": "ssl"}), ("read", {"path": "ssl/privkey.pem"}), ("list", {"path": "homeassistant/atalho"}), ("save", {"path": "share/x.txt", "text": "a"}), ("ticket", {"paths": ["backup"]}),
+                                ("search", {"path": "share", "q": "a"}), ("transfer", {"paths": ["homeassistant/www"], "dest": "share"}), ("create", {"dir": "addons", "name": "x"}), ("upload", {"dir": "media", "name": "x", "size": 1}), ("git/init", {"path": "share"})):
+                await api(rota, 403, **dados)
+            ok(True, "nada fora da pasta")
+            await api("delete", paths=["homeassistant/atalho"])
+            (ha / "luzes").mkdir()
+            (ha / "luzes/sala.yaml").write_text("- a: !include ../extra/som.yaml\n")
+            (ha / "extra").mkdir()
+            (ha / "extra/som.yaml").write_text("a: 1\n")
+            (ha / "extra/solto.yaml").write_text("a: 1\n")
+            antes = (ha / "configuration.yaml").read_text()
+            (ha / "configuration.yaml").write_text(antes + "\nlight: !include 'luzes/sala.yaml'\n# x: !include extra/solto.yaml\n")
+            (ha / "dentro").symlink_to(ha / ".storage")
+            for p in ("configuration.yaml", "secrets.yaml", ".storage", ".storage/core.config_entries", "dentro/core.config_entries", "home-assistant_v2.db", "custom_components", "customize.yaml", "themes", "luzes", "luzes/sala.yaml", "extra", "extra/som.yaml"):
+                r = await api("delete", 403, paths=["homeassistant/" + p, "homeassistant/www"])
+                assert r["need"] == "protected" and (ha / p).exists() and (ha / "www").exists(), p
+                await api("delete", 403, paths=["homeassistant/" + p], permanent=True)
+                await api("rename", 403, path="homeassistant/" + p, name="z")
+                await api("transfer", 403, paths=["homeassistant/" + p], dest="homeassistant/www", move=True)
+            ok(True, "o que o Home Assistant precisa não sai do lugar, nem por atalho ou inclusão")
+            (ha / "www/themes").mkdir()
+            await api("transfer", 403, paths=["homeassistant/www/themes"], dest="homeassistant", mode="replace")
+            ok((ha / "themes/grafite.yaml").exists(), "pasta necessária não é substituída")
+            it = {i["name"]: i for i in (await api("list", path="homeassistant"))["items"]}
+            ok(it["configuration.yaml"].get("vital") and it["luzes"].get("vital") and "vital" not in it["www"], "a lista diz o que é protegido")
+            await api("delete", paths=["homeassistant/extra/solto.yaml", "homeassistant/dentro", "homeassistant/www/themes"])
+            ok(not (ha / "extra/solto.yaml").exists() and (ha / ".storage/core.config_entries").exists(), "o resto pode ser excluído")
+            (ha / "configuration.yaml").write_text(antes)
+            await api("delete", paths=["homeassistant/luzes", "homeassistant/extra"])
+            await api("trash/purge", all=True)
+            ok((await api("settings", 409, protect=False))["need"] == "confirm" and len((await api("state"))["roots"]) == 1, "desligar pede confirmação")
+            await api("settings", protect=False, confirm=True)
+            (base / "share/some.txt").write_text("a")
+            await api("delete", paths=["share/some.txt"])
+            await api("settings", protect=True)
+            ok(not (await api("trash"))["items"] and not (await api("trash/purge", all=True)).get("x"), "a lixeira mostra só o que está acessível")
+            await api("settings", protect=False, confirm=True)
+            ok(len((await api("trash"))["items"]) == 1 and len((await api("state"))["roots"]) == 7, "desligada, tudo aparece")
+            await api("trash/purge", all=True)
 
             # caminhos
             for ruim in ("../etc/passwd", "homeassistant/../../etc", "/etc/passwd", "", "homeassistant/\0", None, "etc"):

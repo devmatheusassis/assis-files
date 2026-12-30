@@ -10,6 +10,7 @@
 - **Organiza:** árvore de pastas, barra de endereço, criar, renomear, copiar, mover, duplicar, compactar e extrair.
 - **Edita:** cores por linguagem, várias abas, localizar e substituir, e sugestões com as entidades da sua casa.
 - **Protege:** guarda a versão anterior antes de salvar, aponta erros de YAML, JSON e Python e avisa se outra pessoa mudou o arquivo.
+- **Evita acidentes:** de fábrica, só a pasta de configuração fica acessível, e o que o Home Assistant precisa não pode ser excluído.
 - **Avisa** quando o arquivo pede cuidado: senhas, chaves, bancos de dados e dados internos do Home Assistant.
 - **Volta no tempo:** compara e restaura versões de cada arquivo, com Git para a pasta inteira.
 - **Recupera:** o que você exclui vai para a lixeira.
