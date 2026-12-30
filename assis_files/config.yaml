@@ -1,5 +1,5 @@
 name: Assis Files
-version: "1.3.0"
+version: "1.3.1"
 slug: assis_files
 description: File manager and editor with backups, history and Git, for phone and desktop
 url: https://github.com/devmatheusassis/assis-files
@@ -19,10 +19,10 @@ map:
   - type: homeassistant_config
     read_only: false
     path: /homeassistant
-  - type: addons
+  - type: local_apps
     read_only: false
     path: /addons
-  - type: all_addon_configs
+  - type: all_app_configs
     read_only: false
     path: /addon_configs
   - type: backup

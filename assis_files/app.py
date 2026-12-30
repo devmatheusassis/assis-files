@@ -17,7 +17,7 @@ import zipfile
 from pathlib import Path
 from urllib.parse import quote
 
-from aiohttp import ClientError, ClientSession, ClientTimeout, web
+from aiohttp import ClientError, ClientSession, ClientTimeout, UnixConnector, web
 
 import idioma
 import tipos
@@ -31,6 +31,7 @@ DEV = os.environ.get("AF_DEV") == "1"
 BASE = Path(os.environ.get("AF_BASE", "/"))
 TOKEN = os.environ.get("SUPERVISOR_TOKEN", "")
 SUPERVISOR = os.environ.get("AF_SUPERVISOR", "http://supervisor")
+SOCKET = "" if "AF_SUPERVISOR" in os.environ else os.environ.get("SUPERVISOR_SOCKET", "")
 VERSION = re.search(r'version: "(.+?)"', (HERE / "config.yaml").read_text())[1]
 EDIT_MAX = 5_000_000    # acima disso o editor mostra só o fim do arquivo
 TAIL = 300_000
@@ -1132,7 +1133,7 @@ async def git_restore(q, d, s):
 # ---------- Home Assistant ----------
 async def ask(app, method, path, body=None, timeout=20):
     try:
-        async with app["http"].request(method, SUPERVISOR + path, json=body, headers={"Authorization": f"Bearer {TOKEN}"}, timeout=ClientTimeout(total=timeout)) as a:
+        async with app["sup"].request(method, SUPERVISOR + path, json=body, headers={"Authorization": f"Bearer {TOKEN}"}, timeout=ClientTimeout(total=timeout)) as a:
             data = await a.json(content_type=None) if a.content_length != 0 else None
             return a.status, data
     except (ClientError, OSError, asyncio.TimeoutError, ValueError) as e:
@@ -1355,8 +1356,14 @@ async def housekeeping(app):
         await asyncio.sleep(60)
 
 
+def supervisor_connector():
+    """Caminho até o Supervisor: o socket do app ou, em versões antigas, a rede."""
+    return UnixConnector(path=SOCKET) if SOCKET and os.path.exists(SOCKET) else None
+
+
 async def life(app):
     app["http"] = ClientSession(timeout=ClientTimeout(total=60))
+    app["sup"] = ClientSession(connector=supervisor_connector(), timeout=ClientTimeout(total=60))
     app["drive"] = Drive(ROOTS.get("homeassistant", BASE / "homeassistant"), app["http"])
     task = asyncio.create_task(housekeeping(app))
     yield
@@ -1366,6 +1373,7 @@ async def life(app):
     for u in app["uploads"].values():
         app["store"].temp_end(u["tmp"])
     await app["http"].close()
+    await app["sup"].close()
 
 
 def make():

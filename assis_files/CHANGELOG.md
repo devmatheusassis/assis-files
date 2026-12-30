@@ -1,3 +1,7 @@
+## 1.3.1
+- The app now talks to the Supervisor through its own socket, replacing the network access that will be removed.
+- Em português: o app agora fala com o Supervisor pelo socket próprio, no lugar do acesso pela rede, que será removido.
+
 ## 1.3.0
 - **Full access protection**, on by default. Only the `homeassistant` folder is accessible, and what Home Assistant needs to work can’t be deleted, moved or renamed. Turning it off, in **Settings → Security**, asks for confirmation.
 - Em português: com a proteção ligada, só a pasta `homeassistant` aparece. Para ver `addons`, `share` e as outras, desligue em **Ajustes → Segurança**.

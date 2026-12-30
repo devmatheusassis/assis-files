@@ -10,7 +10,7 @@ import time
 import zipfile
 from pathlib import Path
 
-from aiohttp import ClientSession
+from aiohttp import ClientSession, web
 
 import simular
 
@@ -296,6 +296,23 @@ async def main():
             ok("edited" in atos and not {"editou", "criou", "apagou", "moveu"} & set(atos) and (await api("versions", path=conf))["versions"][0]["why"] == "before restoring", "o que já estava gravado aparece no idioma escolhido")
             falta = [x["act"] for x in app.Store(Path(t) / "data").q("SELECT DISTINCT act FROM log") if x["act"] not in app.idioma.SAVED]
             ok(not falta, f"atividade sem tradução: {falta}")
+
+            # Supervisor pelo socket do app; sem socket, vai pela rede
+            async def info(q):
+                return web.json_response({"host": q.host, "chave": q.headers.get("Authorization", "")})
+            site = web.Application()
+            site.router.add_get("/info", info)
+            corre = web.AppRunner(site)
+            await corre.setup()
+            await web.UnixSite(corre, f"{t}/s.sock").start()
+            app.SOCKET, app.SUPERVISOR, antes_ = f"{t}/s.sock", "http://supervisor", app.SUPERVISOR
+            async with ClientSession(connector=app.supervisor_connector()) as sup:
+                st, j = await app.ask({"sup": sup}, "GET", "/info")
+            ok(st == 200 and j["host"] == "supervisor" and j["chave"].startswith("Bearer"), "fala pelo socket")
+            app.SOCKET = f"{t}/nao-existe"
+            ok(app.supervisor_connector() is None, "sem socket, usa a rede")
+            app.SOCKET, app.SUPERVISOR = "", antes_
+            await corre.cleanup()
 
             # limpeza
             app_store = app.Store(Path(t) / "data2")
