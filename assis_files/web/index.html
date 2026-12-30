@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<link rel="icon" href="icon.svg">
+<title>Assis Files</title>
+<link rel="stylesheet" href="style.css?v=__V__">
+</head>
+<body>
+<nav id="nav" aria-label="Seções"></nav>
+<main>
+  <section id="v-files" class="view">
+    <aside id="tree" aria-label="Árvore de pastas"></aside>
+    <div id="center">
+      <div id="tabs" role="tablist" aria-label="Arquivos abertos"></div>
+      <div id="browse"></div>
+      <div id="docs" hidden></div>
+    </div>
+  </section>
+  <section id="v-page" class="view" hidden></section>
+</main>
+<input type="file" id="pick" multiple hidden>
+<input type="file" id="pickdir" webkitdirectory hidden>
+<div id="drop" hidden><div></div></div>
+<div id="tray"></div>
+<div id="layer"></div>
+<div id="toast" role="status"></div>
+<script src="vendor/editor.js?v=__V__"></script>
+<script src="base.js?v=__V__"></script>
+<script src="files.js?v=__V__"></script>
+<script src="editor.js?v=__V__"></script>
+<script src="pages.js?v=__V__"></script>
+<script src="app.js?v=__V__"></script>
+</body>
+</html>

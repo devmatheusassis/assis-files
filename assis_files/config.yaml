@@ -1,0 +1,41 @@
+name: Assis Files
+version: "1.0.0"
+slug: assis_files
+description: Gerenciador de arquivos e editor com backup, histórico e Git, para celular e computador
+url: https://github.com/devmatheusassis/assis-files
+arch: [amd64, aarch64]
+startup: application
+boot: auto
+ingress: true
+ingress_port: 8099
+ingress_stream: true
+panel_icon: mdi:folder-open
+panel_title: Assis Files
+panel_admin: true
+hassio_api: true
+homeassistant_api: true
+backup_exclude: ["lixeira/**", "tmp/**"]
+map:
+  - type: homeassistant_config
+    read_only: false
+    path: /homeassistant
+  - type: addons
+    read_only: false
+    path: /addons
+  - type: all_addon_configs
+    read_only: false
+    path: /addon_configs
+  - type: backup
+    read_only: false
+    path: /backup
+  - type: media
+    read_only: false
+    path: /media
+  - type: share
+    read_only: false
+    path: /share
+  - type: ssl
+    read_only: false
+    path: /ssl
+options: {}
+schema: {}
